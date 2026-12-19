@@ -1,0 +1,75 @@
+{
+  "name": "Chrono",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "StreamingEnabled": false
+      }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$className": "Folder",
+        "Armor": {
+          "$path": "Shared/Armor.lua"
+        },
+        "EnemyStats": {
+          "$path": "Shared/EnemyStats.module.lua"
+        },
+        "RiderData": {
+          "$path": "Shared/RiderData.module.lua"
+        },
+        "Zones": {
+          "$path": "Shared/Zones.module.lua"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "GameManager": {
+        "$path": "Server/GameManager.server.lua"
+      },
+      "Impulse": {
+        "$path": "Server/Impulse.lua"
+      },
+      "Melee": {
+        "$path": "Server/Melee.lua"
+      },
+      "Profiles": {
+        "$path": "Server/Profiles.lua"
+      },
+      "PvPHandler": {
+        "$path": "Server/PvPHandler.server.lua"
+      },
+      "Session": {
+        "$path": "Server/Session.lua"
+      },
+      "WaveManager": {
+        "$path": "Server/WaveManager.server.lua"
+      },
+      "World": {
+        "$path": "Server/World.lua"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "CustomizationGUI": {
+          "$path": "Client/CustomizationGUI.client.lua"
+        },
+        "Motion": {
+          "$path": "Client/Motion.client.lua"
+        }
+      },
+      "StarterCharacterScripts": {
+        "$className": "StarterCharacterScripts",
+        "Health": {
+          "$path": "Character/Health.server.lua"
+        }
+      }
+    }
+  }
+}

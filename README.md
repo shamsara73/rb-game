@@ -1,0 +1,57 @@
+# Chrono • melee action RPG for Roblox
+
+Open [Chrono.rbxlx](Chrono.rbxlx) in Roblox Studio. This is an original armored-hero framework. The four forms are Flare, Surge, Bastion and Eclipse. All geometry, particles and menus are generated locally or on the game server. The place is a test build awaiting Studio verification.
+
+## First play
+
+1. Download the repository ZIP and extract it. Use File → Open from File on Chrono.rbxlx. Choose standard R15 avatars for testing. No plugins or imported models needed.
+2. Start Play with a character. The server builds the hub. Approach the cyan fitting terminal, use the prompt and hover an owned form or color. Click to equip. The gold market purchases and equips in one click. Start with 100 Chrono Coins.
+3. Walk to Missions, then approach a zone terminal. Its floating card shows difficulty, recommended level and rewards. Enter City Ruins first. Travel resets you to civilian stats. Press T immediately in the arena. Clear the drone waves and Warden. Defeat costs 5% of coins rounded down, capped at 20.
+4. For PvP run Studio's Server & Clients test with three clients. Send two players to Challenger and stand on opposite pads. The third stays in the lobby and clicks Watch. Step off during the five second countdown to cancel. At 180 seconds highest remaining HP wins. Equal HP draws. Leaving forfeits.
+5. Studio uses memory only. Publish a separate private test experience and join it through Roblox to test persistent data. Rejoin after a purchase and a clear. Verify XP, coins, history and cosmetics. Keep production and test universes separate. Save every 60 seconds, on exit and on shutdown. A lease expires after 180 seconds if a server crashes.
+6. For source development edit the Lua files and run `python3 build.py` from the root, then reopen the generated place. Alternatively use Rojo 7 CLI and its Studio plugin with `rojo serve default.project.json` in a blank place without a baseplate. The explicit mappings strip the .module suffix. Keep streaming off for same-server spectating.
+
+## Fighting
+
+| Input | Move |
+| --- | --- |
+| T | Toggle armor, preserving HP percentage. 15 s cooldown |
+| F | Toggle lock-on within 55 studs. Strafe with A/D |
+| Left mouse | Tap or hold for jab, cross and knockback finisher |
+| Q or right mouse | Armored kick with 0.31 s windup, 10 s cooldown |
+| Shift + direction | Dodge 10 studs, 0.32 s invulnerability, 2 s cooldown |
+| Wave | Lobby emote |
+
+Read the white flash on an enemy's visor. Evade just before contact. A strike avoided within the first 0.14 seconds of a dodge primes a 1.5× counter for 1.35 seconds. Dodge out of light recovery after contact. The finisher and kick commit you for longer. Attack reach is measured at impact after the lunge. All forms use identical duel stats. Each 100 XP adds 5% PvE damage up to +100%.
+
+## Explorer and ownership
+
+| Location | Objects |
+| --- | --- |
+| ReplicatedStorage/Shared | RiderData, Zones, EnemyStats, Armor ModuleScripts |
+| ReplicatedStorage | Chrono RemoteEvent created by Session |
+| ServerScriptService | GameManager, WaveManager, PvPHandler Scripts and Session, Profiles, World, Melee, Impulse modules |
+| StarterPlayer/StarterPlayerScripts | CustomizationGUI and Motion LocalScripts |
+| StarterPlayer/StarterCharacterScripts | Health disables passive regeneration |
+| StarterGui | Empty by design. CustomizationGUI mounts a persistent ChronoHUD in PlayerGui |
+| Workspace | Hub, mission hall, challenger court and temporary arena models |
+
+GameManager owns lifecycle, area transitions, prompt proximity, inventory and input throttling. Clients supply action names and optional dodge direction or item keys. The server computes cooldowns, ownership, costs, rewards, match membership, hit cones and obstruction. World recycles physically separated arena slots. Opponents are scoped to a match. These are logical instances on one server. The top four leaderboard and spectator feed are server-local. Spectate follows the first available duel.
+
+## UI and art direction
+
+Keep the upper left for health, level, XP and coins. Reserve the right for objectives and timer, the bottom strip for action buttons and cooldowns. Cyan marks travel and fitting, gold marks purchases and rewards, red marks challenges. Use the central overlay for the live ViewportFrame and inventory. The map is a wall of world-space BillboardGuis and proximity prompts. Preserve the clear center during combat.
+
+The default avatar supplies idle and locomotion. Motion layers procedural joint poses over it. Replace these with owned R15 clips in RiderData.Animations using rbxassetid:// URIs for Strike1, Strike2, Strike3, Kick, Dodge, Wave and T. Match contact frames to Server/Melee.lua. Idle is optional for the preview AnimationController with a Neck joint. Check bundled sound paths and glyphs in Studio and replace unavailable sounds with experience-authorized audio. Armor is a procedural blockout for standard rigs. Test accessories and avatar scaling before launch.
+
+## Verification and release gates
+
+Run `texlua tests/rules.lua` or `lua tests/rules.lua` and `python3 build.py`. The tests use fake services. The builder verifies every embedded script against its source. Neither runs Roblox physics.
+
+Before public release, verify these in Studio and a private published server.
+
+- Confirm clean Output, correct spawn, camera recovery, preview rig and usable buttons at phone and desktop sizes. Tune touch layout and add touch lock-on if targeting mobile.
+- Check 30/60/120 FPS and simulated latency for strike contact, dodge distance, movement near corners, camera clipping and stun recovery. Tune Impulse and Melee against recorded playtests.
+- Run two simultaneous zones and two duels. Test death, reset, ties, disconnect during countdown and combat, spectator exit, slot reuse and stale delayed impacts.
+- Test save throttling, failed loads, rapid rejoin, shutdown and duplicate purchase requests. Monitor failed writes. Budget for up to one autosave interval of lost progress on abrupt shutdown.
+- Profile server frame time, path requests and replication at target player count. Add movement anomaly detection before ranked play. Player characters use Roblox network ownership and arena containment alone cannot prevent speed exploits. Streaming is disabled and arena contents replicate to the whole server.

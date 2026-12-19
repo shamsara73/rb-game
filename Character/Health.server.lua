@@ -1,0 +1,1 @@
+-- Disable automatic regeneration during timed duels and waves.
