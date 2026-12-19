@@ -42,7 +42,7 @@ The starter grant applies once per saved profile. Older profiles keep progress a
 
 ## Missions and testing
 
-1. Walk to Missions, then approach a zone terminal. Its floating card shows difficulty, recommended level and rewards. Enter City Ruins first. Travel resets you to civilian stats. Press T immediately in the arena. Clear the drone waves and Warden. Defeat costs 5% of coins rounded down, capped at 20.
+1. Walk to Missions, then approach a zone terminal. Its floating card shows difficulty, recommended level and rewards. Enter City Ruins first. Your equipped belt activates automatically in missions. T now reverts you to civilian form if already armored. Approach a drone, use F to face it and hold J or left mouse. Watch for damage and remaining HP on the HUD. Clear the drone waves and Warden. Defeat costs 5% of coins rounded down, capped at 20.
 2. For PvP run Studio's Server & Clients test with three clients. Send two players to Challenger and stand on opposite pads. The third stays in the lobby and clicks Watch. Step off during the five second countdown to cancel. At 180 seconds highest remaining HP wins. Equal HP draws. Leaving forfeits.
 3. Studio uses memory only. Publish a separate private test experience and join it through Roblox to test persistent data. Rejoin after a purchase and a clear. Verify XP, coins, history and cosmetics. Keep production and test universes separate. Save every 60 seconds, on exit and on shutdown. A lease expires after 180 seconds if a server crashes.
 4. For source development edit the Lua files and run `python3 build.py` from the root, then reopen the generated place. Alternatively use Rojo 7 CLI and its Studio plugin with `rojo serve default.project.json` in a blank place without a baseplate. The explicit mappings strip the .module suffix. Keep streaming off for same-server spectating.
@@ -53,7 +53,7 @@ The starter grant applies once per saved profile. Older profiles keep progress a
 | --- | --- |
 | T | Toggle armor, preserving HP percentage. 15 s cooldown |
 | F | Toggle lock-on within 55 studs. Strafe with A/D |
-| Left mouse | Tap or hold for jab, cross and knockback finisher |
+| Left mouse or J | Tap or hold for jab, cross and knockback finisher |
 | Q or right mouse | Armored kick with 0.31 s windup, 10 s cooldown |
 | Shift + direction | Dodge 10 studs, 0.32 s invulnerability, 2 s cooldown |
 | Wave | Lobby emote |
@@ -67,7 +67,7 @@ Read the white flash on an enemy's visor. Evade just before contact. A strike av
 | ReplicatedStorage/Shared | RiderData, Zones, EnemyStats, Armor, Henshin, StormIcons ModuleScripts |
 | ReplicatedStorage | Chrono RemoteEvent created by Session |
 | ServerScriptService | GameManager, WaveManager, PvPHandler Scripts and Session, Profiles, World, Observatory, BattleArt, Melee, Belts, Impulse modules |
-| StarterPlayer/StarterPlayerScripts | CustomizationGUI, Transformation, Reactor and Motion LocalScripts |
+| StarterPlayer/StarterPlayerScripts | CustomizationGUI, CombatInput, Transformation, Reactor and Motion LocalScripts |
 | StarterPlayer/StarterCharacterScripts | Health disables passive regeneration |
 | StarterGui | Empty by design. CustomizationGUI mounts a persistent ChronoHUD in PlayerGui |
 | Workspace | Hub, mission hall, challenger court and temporary arena models |
@@ -82,7 +82,7 @@ The default avatar supplies idle and locomotion. Motion layers procedural joint 
 
 ## Verification and release gates
 
-Run `texlua tests/rules.lua`, `texlua tests/world.lua`, `texlua tests/armor.lua`, `texlua tests/interface.lua`, `texlua tests/henshin.lua` and `python3 build.py`. The tests use fake services. The builder verifies every embedded script against its source. Neither runs Roblox physics.
+Run `texlua tests/mission.lua`, `texlua tests/rules.lua`, `texlua tests/world.lua`, `texlua tests/armor.lua`, `texlua tests/interface.lua`, `texlua tests/henshin.lua` and `python3 build.py`. The tests use fake services. The builder verifies every embedded script against its source. Neither runs Roblox physics.
 
 Before public release, verify these in Studio and a private published server.
 

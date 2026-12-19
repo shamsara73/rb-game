@@ -741,7 +741,10 @@ local function action(p,r,key,now,direction)
 		return
 	end
 	if key~="T" and not a then return end
-	if key=="Kick" and not r.suited then return end
+	if key=="Kick" and not r.suited then
+		S.Net:FireClient(p,"Notice","Press T to transform before kicking")
+		return
+	end
 	if r.area=="Duel" and workspace:GetServerTimeNow()&gt;=(p:GetAttribute("Deadline") or math.huge) then return end
 	if now&lt;r.stun or now&lt;(r.next[key] or 0) or (now&lt;(r.next.lock or 0) and not (key=="Dodge" and now&gt;=(r.next.cancel or math.huge))) then return end
 	r.next[key]=now+D.Cooldowns[key]
@@ -879,15 +882,38 @@ function M.attack(p,r,key,now)
 	if stage&lt;=2 then r.next.cancel=now+wind+.06 end
 	local face=r.root.CFrame.LookVector
 	local start=r.root.Position
+	-- Shorten the lunge when already toe-to-toe. Otherwise the kick can
+	-- carry the player past the target before its delayed damage check.
+	local duration=stage==4 and .22 or .085
+	local speed=stage==4 and 30 or 18
+	local closest=range+speed*duration
+	local focus
+	if a.zone then
+		for h,root in pairs(a.enemies) do
+			if h.Health&gt;0 then
+				local delta=root.Position-start
+				local distance=delta.Magnitude
+				if distance&lt;closest and delta:Dot(face)&gt;=.15*distance then
+					closest=distance
+					focus=root
+				end
+			end
+		end
+		if focus then
+			local d=focus.Position-start
+			local flat=Vector3.new(d.X,0,d.Z)
+			if flat.Magnitude&gt;.05 then face=flat.Unit end
+			speed=math.min(speed,math.max(0,(flat.Magnitude-3.5)/duration))
+		end
+	end
 	local counter=now&lt;r.counter
 	r.counter=0
 	local st=r.suited and (a.zone and D.Forms[r.data.Form] or D.Duel) or D.Civilian
 	local damage=st[3]*(D.Combo[stage] or D.KickPower)*(counter and 1.5 or 1)
 	if a.zone then damage=damage*(1+math.min(20,math.floor(r.data.XP/100))*.05) end
 	local fx=stage==4 and "Kick" or "Strike"..stage
-	S.Net:FireAllClients("FX",p,fx,r.data.Color)
-	-- A short step carries momentum without teleporting through walls.
-	impulse(r.root,face*(stage==4 and 30 or 18),stage==4 and .22 or .085)
+	S.Net:FireAllClients("FX",p,fx,r.data.Color,nil,focus)
+	-- Schedule the damage independently of the optional movement constraint.
 	task.delay(wind,function()
 		local t=os.clock()
 		if not a.zone and workspace:GetServerTimeNow()&gt;=(p:GetAttribute("Deadline") or 0) then return end
@@ -896,6 +922,7 @@ function M.attack(p,r,key,now)
 		local params=RaycastParams.new()
 		params.FilterType=Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances={r.h.Parent}
+		local landed=false
 		local function hit(h,root,other)
 			local delta=root.Position-origin
 			if delta.Magnitude&gt;range or delta:Dot(face)&lt;.24*delta.Magnitude then return end
@@ -903,7 +930,13 @@ function M.attack(p,r,key,now)
 			if result and not result.Instance:IsDescendantOf(h.Parent) then return end
 			if other then M.damage(other,damage,face,power,t)
 			else
+				local before=h.Health
 				h:TakeDamage(damage)
+				local dealt=before-h.Health
+				if dealt&lt;=0 then return end
+				landed=true
+				local status=h.Health&gt;0 and (math.ceil(h.Health).." HP left") or "KO"
+				S.Net:FireClient(p,"Impact",string.format("%s   /   %d damage   •   %s",fx,math.ceil(dealt),status))
 				if h.Health&gt;0 then
 					impulse(root,face*power,.16)
 					h:SetAttribute("Stun",t+(power&gt;20 and .45 or .16))
@@ -913,11 +946,16 @@ function M.attack(p,r,key,now)
 		end
 		if a.zone then
 			for h,root in pairs(a.enemies) do if h.Health&gt;0 then hit(h,root) end end
+			if not landed and next(a.enemies) and t&gt;=(r.missAt or 0) then
+				r.missAt=t+1.4
+				S.Net:FireClient(p,"Notice","Miss   /   Move closer and face the target (F locks on)")
+			end
 		else
 			local other=S.live(a[1]==p and a[2] or a[1])
 			if other and other.match==a then hit(other.h,other.root,other) end
 		end
 	end)
+	if speed&gt;0 then impulse(r.root,face*speed,duration) end
 end
 return M
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">Observatory</string><ProtectedString name="Source">-- Meridian Observatory. Solid collision and game logic live in World.
@@ -1309,8 +1347,9 @@ function S.sync(p)
 end
 function S.move(p,area,pos,look)
 	local r=S.Players[p]
+	-- Equip the selected belt at PvE entry. Duel and lobby retain civilian starts.
 	r.area=area
-	r.suited=false
+	r.suited=area=="Zone" and S.Data.Forms[r.data.Form]~=nil and r.data.Owned[r.data.Form]==true
 	r.chain=0
 	r.chainEnd=0
 	r.immune=0
@@ -1322,12 +1361,13 @@ function S.move(p,area,pos,look)
 	p:SetAttribute("Watching",nil)
 	p:SetAttribute("Objective","")
 	p:SetAttribute("Deadline",nil)
-	p:SetAttribute("Suited",false)
+	p:SetAttribute("Suited",r.suited)
 	if S.live(p) then
-		S.Armor(r.h.Parent,nil)
-		r.h.MaxHealth=S.Data.Civilian[1]
+		local stats=r.suited and S.Data.Forms[r.data.Form] or S.Data.Civilian
+		S.Armor(r.h.Parent,r.suited and r.data or nil)
+		r.h.MaxHealth=stats[1]
 		r.h.Health=r.h.MaxHealth
-		r.h.WalkSpeed=S.Data.Civilian[2]
+		r.h.WalkSpeed=stats[2]
 		local drive=r.root:FindFirstChild("ChronoDrive")
 		if drive then drive:Destroy() end
 		r.root.AssemblyLinearVelocity=Vector3.zero
@@ -1598,7 +1638,57 @@ function W.arena(zone)
 	end}
 end
 return W
-</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX23"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX24"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX25"><Properties><string name="Name">CustomizationGUI</string><ProtectedString name="Source">-- Chrono / Storm Observatory. Menus preview locally. Only server snapshots
+</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX23"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX24"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX25"><Properties><string name="Name">CombatInput</string><ProtectedString name="Source">-- Independent of the shop, HUD refresh loop and cinematic. Read the replicated
+-- area for each press. The server alone chooses damage, targets and cooldowns.
+local player=game:GetService("Players").LocalPlayer
+local net=game:GetService("ReplicatedStorage"):WaitForChild("Chrono")
+local input=game:GetService("UserInputService")
+local run=game:GetService("RunService")
+local keys={
+	[Enum.KeyCode.J]="Strike", [Enum.KeyCode.ButtonR2]="Strike",
+	[Enum.KeyCode.Q]="Kick", [Enum.KeyCode.ButtonY]="Kick",
+	[Enum.KeyCode.LeftShift]="Dodge",[Enum.KeyCode.RightShift]="Dodge",
+	[Enum.KeyCode.ButtonX]="Dodge",
+}
+local held,repeatAt
+local function available()
+	local area=player:GetAttribute("Area")
+	return (area=="Zone" or area=="Duel") and not input:GetFocusedTextBox()
+end
+local function send(key)
+	local character=player.Character
+	local h=character and character:FindFirstChildOfClass("Humanoid")
+	if not h or h.Health&lt;=0 then return end
+	net:FireServer(key,key=="Dodge" and h.MoveDirection or nil)
+end
+local function release() held=nil end
+player:GetAttributeChangedSignal("Area"):Connect(release)
+player.CharacterRemoving:Connect(release)
+input.WindowFocusReleased:Connect(release)
+input.InputBegan:Connect(function(i,processed)
+	if processed or not available() then return end
+	local key=keys[i.KeyCode]
+	if i.UserInputType==Enum.UserInputType.MouseButton1 then key="Strike"
+	elseif i.UserInputType==Enum.UserInputType.MouseButton2 then key="Kick" end
+	if not key then return end
+	if key=="Strike" then
+		held=i
+		repeatAt=os.clock()+.2
+	end
+	send(key)
+end)
+input.InputEnded:Connect(function(i)
+	if held and (i==held or (held.KeyCode==i.KeyCode and held.UserInputType==i.UserInputType)) then release() end
+end)
+run.Heartbeat:Connect(function()
+	if not held then return end
+	if not available() then release() return end
+	if os.clock()&gt;=repeatAt then
+		repeatAt=os.clock()+.14
+		send("Strike")
+	end
+end)
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX26"><Properties><string name="Name">CustomizationGUI</string><ProtectedString name="Source">-- Chrono / Storm Observatory. Menus preview locally. Only server snapshots
 -- acknowledge a purchase, change ownership, or modify the point balance.
 local players=game:GetService("Players")
 local player=players.LocalPlayer
@@ -1828,7 +1918,7 @@ reflow()
 
 -- Inventory rows share a single buy/equip action to prevent accidental spending.
 local data,area,mode,selected
-local opened,held=false,false
+local opened=false
 local rows,stats={},{}
 local title=text(controls,"",0,0,1,.096,ivory,40,left,Enum.Font.GothamBlack)
 for i,label in ipairs({"HEALTH","SPEED","STRIKE"}) do
@@ -1846,7 +1936,6 @@ local function dismiss()
 	shade.Visible=false
 	hud.Visible=true
 	drag=nil
-	held=false
 end
 close.Activated:Connect(dismiss)
 local function show(key)
@@ -1927,7 +2016,6 @@ local function draw()
 end
 local function open(menu)
 	mode=menu
-	held=false
 	draw()
 	hud.Visible=false
 	shade.Visible=true
@@ -1936,7 +2024,7 @@ end
 -- Hide unavailable verbs. The duration bar counts down from server-confirmed FX.
 local buttons,timers={},{}
 local labels={Lock="Lock on",T="Henshin",Strike="Strike",Kick="Kick",Dodge="Dodge",Wave="Wave",Watch="Watch",Home="Lobby"}
-local shortcuts={Lock="F",T="T",Strike="LMB",Kick="Q",Dodge="SHIFT",Wave="SOCIAL",Watch="DUEL",Home="RETURN"}
+local shortcuts={Lock="F",T="T",Strike="LMB / J",Kick="Q",Dodge="SHIFT",Wave="SOCIAL",Watch="DUEL",Home="RETURN"}
 local function send(key)
 	if key=="Lock" then
 		local toggle=script.Parent:FindFirstChild("ChronoLock")
@@ -1971,7 +2059,11 @@ local function actions()
 end
 net.OnClientEvent:Connect(function(op,a,b)
 	if op=="State" then
-		if area~=b then dismiss() table.clear(timers) end
+		if area~=b then
+			dismiss()
+			table.clear(timers)
+			if b=="Zone" then toast("Armor active   •   LMB / J strike   •   Q kick   •   F lock") end
+		end
 		local previous=data and data.Form
 		data,area=a,b
 		if previous and previous~=data.Form then dismiss() end
@@ -1981,22 +2073,16 @@ net.OnClientEvent:Connect(function(op,a,b)
 		elseif shade.Visible then draw() end
 		actions()
 	elseif op=="Menu" and data then open(a)
+	elseif op=="Impact" then
+		toast(a)
 	elseif op=="Notice" then toast(a)
 	elseif op=="FX" and a==player and D.Cooldowns[b] then timers[b]=os.clock()+D.Cooldowns[b] end
 end)
-local keys={[Enum.KeyCode.T]="T",[Enum.KeyCode.Q]="Kick",[Enum.KeyCode.LeftShift]="Dodge",[Enum.KeyCode.RightShift]="Dodge"}
+-- CombatInput runs independently from this screen, including during HUD refresh.
 input.InputBegan:Connect(function(i,processed)
-	if processed or input:GetFocusedTextBox() or shade.Visible then return end
-	if i.UserInputType==Enum.UserInputType.MouseButton1 then
-		if area=="Zone" or area=="Duel" then held=true send("Strike") end
-	elseif i.UserInputType==Enum.UserInputType.MouseButton2 then
-		if area=="Zone" or area=="Duel" then send("Kick") end
-	elseif keys[i.KeyCode] then send(keys[i.KeyCode]) end
+	if not processed and not input:GetFocusedTextBox() and not shade.Visible and i.KeyCode==Enum.KeyCode.T then send("T") end
 end)
-input.InputEnded:Connect(function(i)
-	if i.UserInputType==Enum.UserInputType.MouseButton1 then held=false end
-end)
-input.WindowFocusReleased:Connect(function() held=false drag=nil end)
+input.WindowFocusReleased:Connect(function() drag=nil end)
 
 -- The HUD follows spectator health while retaining the local player's balance.
 local locations={Lobby="Observatory",Map="Mission select",Court="Challenger court",Zone="Mission",Duel="Duel"}
@@ -2004,7 +2090,13 @@ net:FireServer("Sync")
 while task.wait(.15) do
 	if not data then net:FireServer("Sync")
 	else
-		if held and (area=="Zone" or area=="Duel") then send("Strike") end
+		local current=player:GetAttribute("Area")
+		if current and current~=area then
+			area=current
+			dismiss()
+			table.clear(timers)
+			actions()
+		end
 		local id=player:GetAttribute("Watching")
 		local target=id and players:GetPlayerByUserId(id) or player
 		local h=target.Character and target.Character:FindFirstChildOfClass("Humanoid")
@@ -2026,6 +2118,7 @@ while task.wait(.15) do
 		if area=="Lobby" and data.Belt=="None" then location="Choose a belt at the gold shop" end
 		objective.Text=(taskName~="" and taskName or location)..(remaining and string.format("    %d:%02d",math.floor(remaining/60),remaining%60) or "")
 		buttons.Watch.label.Text=id and "Stop watching" or "Watch"
+		buttons.T.label.Text=player:GetAttribute("Suited") and "Revert" or "Henshin"
 		for key,b in pairs(buttons) do
 			local remainingTime=(timers[key] or 0)-os.clock()
 			if remainingTime&gt;0 then
@@ -2038,7 +2131,7 @@ while task.wait(.15) do
 		end
 	end
 end
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX26"><Properties><string name="Name">Motion</string><ProtectedString name="Source">-- Additive poses over the default Animator. Restore the previous pose before
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX27"><Properties><string name="Name">Motion</string><ProtectedString name="Source">-- Additive poses over the default Animator. Restore the previous pose before
 -- each animation evaluation to avoid accumulating transforms on idle joints.
 local Run=game:GetService("RunService")
 local input=game:GetService("UserInputService")
@@ -2095,7 +2188,7 @@ local function pose(c,key,duration,form)
 	poses[c]={form=form,joints=joints,key=key,start=os.clock(),duration=duration}
 end
 local shake=0
-net.OnClientEvent:Connect(function(op,p,key,color,form)
+net.OnClientEvent:Connect(function(op,p,key,color,form,focus)
 	local cam=workspace.CurrentCamera
 	if op=="Hit" and p and p.Parent and (cam.CFrame.Position-p.Position).Magnitude&lt;100 then
 		burst(p,D.Colors.Gold,key&gt;20 and 32 or 12)
@@ -2105,6 +2198,10 @@ net.OnClientEvent:Connect(function(op,p,key,color,form)
 		local c=p.Character
 		local root=c and c:FindFirstChild("HumanoidRootPart")
 		if not root or (cam.CFrame.Position-root.Position).Magnitude&gt;150 then return end
+		if p==me and focus and focus.Parent then
+			local d=(focus.Position-root.Position)*V(1,0,1)
+			if d.Magnitude&gt;.05 then root.CFrame=CFrame.lookAt(root.Position,root.Position+d) end
+		end
 		local durations={T=.8,Strike1=.33,Strike2=.37,Strike3=.56,Kick=.74,Wave=1.5,Dodge=.46}
 		pose(c,key,durations[key],form)
 		if key=="T" or key=="Kick" then
@@ -2264,7 +2361,7 @@ Run:BindToRenderStep("ChronoFocus",Enum.RenderPriority.Camera.Value+1,function(d
 		shake=shake*math.exp(-19*dt)
 	end
 end)
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX27"><Properties><string name="Name">Reactor</string><ProtectedString name="Source">-- Preserve the server's static geometry. Animate only the nearby, visible
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX28"><Properties><string name="Name">Reactor</string><ProtectedString name="Source">-- Preserve the server's static geometry. Animate only the nearby, visible
 -- orbital rail, using elapsed time to skip offscreen frames without drift.
 local hall=workspace:WaitForChild("Meridian Observatory",30)
 local orbit=hall and hall:WaitForChild("SolarOrbit",10)
@@ -2285,7 +2382,7 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 		orbit:PivotTo(center*CFrame.Angles(0,t*math.pi/18,0)*delta)
 	end
 end)
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX28"><Properties><string name="Name">Transformation</string><ProtectedString name="Source">-- Private transformation stage. All pieces are local and the real camera,
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX29"><Properties><string name="Name">Transformation</string><ProtectedString name="Source">-- Private transformation stage. All pieces are local and the real camera,
 -- collision rig, stats and cooldowns remain under normal gameplay control.
 local players=game:GetService("Players")
 local player=players.LocalPlayer
@@ -2693,5 +2790,5 @@ net.OnClientEvent:Connect(function(op,p,key,color,form)
 	local cam=workspace.CurrentCamera
 	if cam and (cam.CFrame.Position-root.Position).Magnitude&lt;90 then pulse(root,form,color) end
 end)
-</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX29"><Properties><string name="Name">StarterCharacterScripts</string></Properties><Item class="Script" referent="RBX30"><Properties><string name="Name">Health</string><ProtectedString name="Source">-- Disable automatic regeneration during timed duels and waves.
+</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX30"><Properties><string name="Name">StarterCharacterScripts</string></Properties><Item class="Script" referent="RBX31"><Properties><string name="Name">Health</string><ProtectedString name="Source">-- Disable automatic regeneration during timed duels and waves.
 </ProtectedString></Properties></Item></Item></Item></roblox>

@@ -72,6 +72,9 @@
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
+        "CombatInput": {
+          "$path": "Client/CombatInput.client.lua"
+        },
         "CustomizationGUI": {
           "$path": "Client/CustomizationGUI.client.lua"
         },

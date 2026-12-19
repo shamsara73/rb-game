@@ -55,7 +55,7 @@ local function pose(c,key,duration,form)
 	poses[c]={form=form,joints=joints,key=key,start=os.clock(),duration=duration}
 end
 local shake=0
-net.OnClientEvent:Connect(function(op,p,key,color,form)
+net.OnClientEvent:Connect(function(op,p,key,color,form,focus)
 	local cam=workspace.CurrentCamera
 	if op=="Hit" and p and p.Parent and (cam.CFrame.Position-p.Position).Magnitude<100 then
 		burst(p,D.Colors.Gold,key>20 and 32 or 12)
@@ -65,6 +65,10 @@ net.OnClientEvent:Connect(function(op,p,key,color,form)
 		local c=p.Character
 		local root=c and c:FindFirstChild("HumanoidRootPart")
 		if not root or (cam.CFrame.Position-root.Position).Magnitude>150 then return end
+		if p==me and focus and focus.Parent then
+			local d=(focus.Position-root.Position)*V(1,0,1)
+			if d.Magnitude>.05 then root.CFrame=CFrame.lookAt(root.Position,root.Position+d) end
+		end
 		local durations={T=.8,Strike1=.33,Strike2=.37,Strike3=.56,Kick=.74,Wave=1.5,Dodge=.46}
 		pose(c,key,durations[key],form)
 		if key=="T" or key=="Kick" then

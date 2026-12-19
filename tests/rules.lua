@@ -64,7 +64,7 @@ assert(M.damage(fighter,30,1,34,2.1))
 assert(h.Health==70 and fighter.stun>2.3)
 local callbacks={}
 task.delay=function(t,fn) table.insert(callbacks,fn) end
-local a={zone="City Ruins"}
+local a={zone="City Ruins",enemies={}}
 local attacker={root={Position=0,CFrame={LookVector=1}},match=a,chainEnd=0,next={},counter=0,data={Form="Voltus",XP=0}}
 for i=1,3 do
 	M.attack(p,attacker,"Strike",i*.42)
@@ -80,8 +80,9 @@ print("Perfect dodge, immunity, stagger, combo, expiry and cancelled impact pass
 -- One-dimensional positions let us test the real range, facing and ray gates.
 local meta={}
 local function vec(x)
-	return setmetatable({x=x,Magnitude=math.abs(x),Dot=function(self,f) return self.x*f end},meta)
+	return setmetatable({x=x,X=x,Z=0,Unit=x>=0 and 1 or -1,Magnitude=math.abs(x),Dot=function(self,f) return self.x*f end},meta)
 end
+Vector3={new=vec}
 meta.__sub=function(x,y) return vec(x.x-y.x) end
 RaycastParams={new=function() return {} end}
 Enum={RaycastFilterType={Exclude=1}}

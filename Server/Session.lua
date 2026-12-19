@@ -20,8 +20,9 @@ function S.sync(p)
 end
 function S.move(p,area,pos,look)
 	local r=S.Players[p]
+	-- Equip the selected belt at PvE entry. Duel and lobby retain civilian starts.
 	r.area=area
-	r.suited=false
+	r.suited=area=="Zone" and S.Data.Forms[r.data.Form]~=nil and r.data.Owned[r.data.Form]==true
 	r.chain=0
 	r.chainEnd=0
 	r.immune=0
@@ -33,12 +34,13 @@ function S.move(p,area,pos,look)
 	p:SetAttribute("Watching",nil)
 	p:SetAttribute("Objective","")
 	p:SetAttribute("Deadline",nil)
-	p:SetAttribute("Suited",false)
+	p:SetAttribute("Suited",r.suited)
 	if S.live(p) then
-		S.Armor(r.h.Parent,nil)
-		r.h.MaxHealth=S.Data.Civilian[1]
+		local stats=r.suited and S.Data.Forms[r.data.Form] or S.Data.Civilian
+		S.Armor(r.h.Parent,r.suited and r.data or nil)
+		r.h.MaxHealth=stats[1]
 		r.h.Health=r.h.MaxHealth
-		r.h.WalkSpeed=S.Data.Civilian[2]
+		r.h.WalkSpeed=stats[2]
 		local drive=r.root:FindFirstChild("ChronoDrive")
 		if drive then drive:Destroy() end
 		r.root.AssemblyLinearVelocity=Vector3.zero

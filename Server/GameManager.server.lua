@@ -120,7 +120,10 @@ local function action(p,r,key,now,direction)
 		return
 	end
 	if key~="T" and not a then return end
-	if key=="Kick" and not r.suited then return end
+	if key=="Kick" and not r.suited then
+		S.Net:FireClient(p,"Notice","Press T to transform before kicking")
+		return
+	end
 	if r.area=="Duel" and workspace:GetServerTimeNow()>=(p:GetAttribute("Deadline") or math.huge) then return end
 	if now<r.stun or now<(r.next[key] or 0) or (now<(r.next.lock or 0) and not (key=="Dodge" and now>=(r.next.cancel or math.huge))) then return end
 	r.next[key]=now+D.Cooldowns[key]

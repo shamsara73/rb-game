@@ -228,7 +228,7 @@ reflow()
 
 -- Inventory rows share a single buy/equip action to prevent accidental spending.
 local data,area,mode,selected
-local opened,held=false,false
+local opened=false
 local rows,stats={},{}
 local title=text(controls,"",0,0,1,.096,ivory,40,left,Enum.Font.GothamBlack)
 for i,label in ipairs({"HEALTH","SPEED","STRIKE"}) do
@@ -246,7 +246,6 @@ local function dismiss()
 	shade.Visible=false
 	hud.Visible=true
 	drag=nil
-	held=false
 end
 close.Activated:Connect(dismiss)
 local function show(key)
@@ -327,7 +326,6 @@ local function draw()
 end
 local function open(menu)
 	mode=menu
-	held=false
 	draw()
 	hud.Visible=false
 	shade.Visible=true
@@ -336,7 +334,7 @@ end
 -- Hide unavailable verbs. The duration bar counts down from server-confirmed FX.
 local buttons,timers={},{}
 local labels={Lock="Lock on",T="Henshin",Strike="Strike",Kick="Kick",Dodge="Dodge",Wave="Wave",Watch="Watch",Home="Lobby"}
-local shortcuts={Lock="F",T="T",Strike="LMB",Kick="Q",Dodge="SHIFT",Wave="SOCIAL",Watch="DUEL",Home="RETURN"}
+local shortcuts={Lock="F",T="T",Strike="LMB / J",Kick="Q",Dodge="SHIFT",Wave="SOCIAL",Watch="DUEL",Home="RETURN"}
 local function send(key)
 	if key=="Lock" then
 		local toggle=script.Parent:FindFirstChild("ChronoLock")
@@ -371,7 +369,11 @@ local function actions()
 end
 net.OnClientEvent:Connect(function(op,a,b)
 	if op=="State" then
-		if area~=b then dismiss() table.clear(timers) end
+		if area~=b then
+			dismiss()
+			table.clear(timers)
+			if b=="Zone" then toast("Armor active   •   LMB / J strike   •   Q kick   •   F lock") end
+		end
 		local previous=data and data.Form
 		data,area=a,b
 		if previous and previous~=data.Form then dismiss() end
@@ -381,22 +383,16 @@ net.OnClientEvent:Connect(function(op,a,b)
 		elseif shade.Visible then draw() end
 		actions()
 	elseif op=="Menu" and data then open(a)
+	elseif op=="Impact" then
+		toast(a)
 	elseif op=="Notice" then toast(a)
 	elseif op=="FX" and a==player and D.Cooldowns[b] then timers[b]=os.clock()+D.Cooldowns[b] end
 end)
-local keys={[Enum.KeyCode.T]="T",[Enum.KeyCode.Q]="Kick",[Enum.KeyCode.LeftShift]="Dodge",[Enum.KeyCode.RightShift]="Dodge"}
+-- CombatInput runs independently from this screen, including during HUD refresh.
 input.InputBegan:Connect(function(i,processed)
-	if processed or input:GetFocusedTextBox() or shade.Visible then return end
-	if i.UserInputType==Enum.UserInputType.MouseButton1 then
-		if area=="Zone" or area=="Duel" then held=true send("Strike") end
-	elseif i.UserInputType==Enum.UserInputType.MouseButton2 then
-		if area=="Zone" or area=="Duel" then send("Kick") end
-	elseif keys[i.KeyCode] then send(keys[i.KeyCode]) end
+	if not processed and not input:GetFocusedTextBox() and not shade.Visible and i.KeyCode==Enum.KeyCode.T then send("T") end
 end)
-input.InputEnded:Connect(function(i)
-	if i.UserInputType==Enum.UserInputType.MouseButton1 then held=false end
-end)
-input.WindowFocusReleased:Connect(function() held=false drag=nil end)
+input.WindowFocusReleased:Connect(function() drag=nil end)
 
 -- The HUD follows spectator health while retaining the local player's balance.
 local locations={Lobby="Observatory",Map="Mission select",Court="Challenger court",Zone="Mission",Duel="Duel"}
@@ -404,7 +400,13 @@ net:FireServer("Sync")
 while task.wait(.15) do
 	if not data then net:FireServer("Sync")
 	else
-		if held and (area=="Zone" or area=="Duel") then send("Strike") end
+		local current=player:GetAttribute("Area")
+		if current and current~=area then
+			area=current
+			dismiss()
+			table.clear(timers)
+			actions()
+		end
 		local id=player:GetAttribute("Watching")
 		local target=id and players:GetPlayerByUserId(id) or player
 		local h=target.Character and target.Character:FindFirstChildOfClass("Humanoid")
@@ -426,6 +428,7 @@ while task.wait(.15) do
 		if area=="Lobby" and data.Belt=="None" then location="Choose a belt at the gold shop" end
 		objective.Text=(taskName~="" and taskName or location)..(remaining and string.format("    %d:%02d",math.floor(remaining/60),remaining%60) or "")
 		buttons.Watch.label.Text=id and "Stop watching" or "Watch"
+		buttons.T.label.Text=player:GetAttribute("Suited") and "Revert" or "Henshin"
 		for key,b in pairs(buttons) do
 			local remainingTime=(timers[key] or 0)-os.clock()
 			if remainingTime>0 then
