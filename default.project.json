@@ -18,6 +18,9 @@
         "EnemyStats": {
           "$path": "Shared/EnemyStats.module.lua"
         },
+        "Henshin": {
+          "$path": "Shared/Henshin.lua"
+        },
         "RiderData": {
           "$path": "Shared/RiderData.module.lua"
         },
@@ -77,6 +80,9 @@
         },
         "Reactor": {
           "$path": "Client/Reactor.client.lua"
+        },
+        "Transformation": {
+          "$path": "Client/Transformation.client.lua"
         }
       },
       "StarterCharacterScripts": {

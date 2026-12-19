@@ -4,6 +4,18 @@
 
 The launcher includes the entire place. It writes a uniquely named copy to `%LOCALAPPDATA%\ChronoPlay`, opens it and attempts F5 once after the matching Studio window has focus. It does not install software. Delete unused copies when Studio is closed. For manual play or Mac, open [Chrono.rbxlx](Chrono.rbxlx) and press Play.
 
+## Henshin • Driver ignition
+
+![Offline camera studies of the three Henshin sequences](previews/henshin.jpg)
+
+Offline geometry preview using the scripted camera tracks. Studio provides the final lighting, typography, sound and transitions.
+
+Equip a belt, stand still in the lobby and press **T**. The 4.65-second sequence uses a private 3D stage. It follows the belt, assembles the plates, lights the visor and cuts to the Rider pose. Voltus channels lightning, Cyclone turns through four wind ribbons, and Deluge rises through rain.
+
+Skip with Space, B on a gamepad, the on-screen Skip control or movement. The lobby **Henshin / Full** switch toggles Quick for the session. Missions and duels always use the short in-world effect. Nearby players see the pulse and pose. The cinematic never grants extra immunity or pauses cooldowns.
+
+Before releasing, check camera framing, sound availability and overlay resolution in Studio on desktop and a phone. Confirm that travelling or dying during a shot removes the overlay, that the HUD returns after Skip and that no cutaway appears in PvP.
+
 ## Meridian Observatory
 
 ![Voltus, Cyclone and Deluge](previews/riders.jpg)
@@ -52,10 +64,10 @@ Read the white flash on an enemy's visor. Evade just before contact. A strike av
 
 | Location | Objects |
 | --- | --- |
-| ReplicatedStorage/Shared | RiderData, Zones, EnemyStats, Armor, StormIcons ModuleScripts |
+| ReplicatedStorage/Shared | RiderData, Zones, EnemyStats, Armor, Henshin, StormIcons ModuleScripts |
 | ReplicatedStorage | Chrono RemoteEvent created by Session |
 | ServerScriptService | GameManager, WaveManager, PvPHandler Scripts and Session, Profiles, World, Observatory, BattleArt, Melee, Belts, Impulse modules |
-| StarterPlayer/StarterPlayerScripts | CustomizationGUI, Reactor and Motion LocalScripts |
+| StarterPlayer/StarterPlayerScripts | CustomizationGUI, Transformation, Reactor and Motion LocalScripts |
 | StarterPlayer/StarterCharacterScripts | Health disables passive regeneration |
 | StarterGui | Empty by design. CustomizationGUI mounts a persistent ChronoHUD in PlayerGui |
 | Workspace | Hub, mission hall, challenger court and temporary arena models |
@@ -70,7 +82,7 @@ The default avatar supplies idle and locomotion. Motion layers procedural joint 
 
 ## Verification and release gates
 
-Run `texlua tests/rules.lua`, `texlua tests/world.lua`, `texlua tests/armor.lua`, `texlua tests/interface.lua` and `python3 build.py`. The tests use fake services. The builder verifies every embedded script against its source. Neither runs Roblox physics.
+Run `texlua tests/rules.lua`, `texlua tests/world.lua`, `texlua tests/armor.lua`, `texlua tests/interface.lua`, `texlua tests/henshin.lua` and `python3 build.py`. The tests use fake services. The builder verifies every embedded script against its source. Neither runs Roblox physics.
 
 Before public release, verify these in Studio and a private published server.
 

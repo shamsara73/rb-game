@@ -92,6 +92,19 @@ local mission=capped(hud,.982,.024,.42,.09,390,54,1,0,ink)
 stroke(mission,titanium)
 local objective=text(mission,"",.05,.15,.9,.7,ivory,17)
 local dock=capped(hud,.5,.973,.64,.11,568,65,.5,1,nil)
+-- Session-local replay preference. No save, remote or combat state changes.
+local cinema=button(hud,.0,.0,.21,.057,ink)
+cinema.AnchorPoint=Vector2.new(1,0)
+cinema.Position=UDim2.fromScale(.982,.126)
+Instance.new("UISizeConstraint",cinema).MaxSize=Vector2.new(174,38)
+stroke(cinema,titanium)
+local cinemaText=text(cinema,"HENSHIN   /   FULL",.06,.1,.88,.8,amber,13,nil,Enum.Font.Code)
+cinema.Visible=false
+cinema.Activated:Connect(function()
+	local quick=not player:GetAttribute("QuickHenshin")
+	player:SetAttribute("QuickHenshin",quick)
+	cinemaText.Text=quick and "HENSHIN   /   QUICK" or "HENSHIN   /   FULL"
+end)
 local notice=capped(gui,.5,.175,.78,.074,500,52,.5,0,amber)
 notice.Visible=false
 notice.ZIndex=12
@@ -345,6 +358,7 @@ for _,key in ipairs({"T","Strike","Kick","Dodge","Lock","Wave","Watch","Home"}) 
 	b.Activated:Connect(function() send(key) end)
 end
 local function actions()
+	cinema.Visible=area=="Lobby" and data.Belt~="None"
 	local combat=area=="Zone" or area=="Duel"
 	local list=combat and {"T","Lock","Strike","Kick","Dodge"} or (area=="Lobby" and {"T","Wave","Watch"} or {"T","Home"})
 	for _,b in pairs(buttons) do b.root.Visible=false end
