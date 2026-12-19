@@ -46,3 +46,11 @@ for f in Path(".").glob("*/*.lua"):
     if f.parts[0] in ["Client","Character","Server","Shared"]:
         assert scripts[f.name.split(".")[0]] == f.read_text()
 print(len(scripts),"embedded scripts verified")
+
+# Distribute a single Windows file. Only the header runs, the rest is plain XML.
+header = Path("launcher.txt").read_text().replace("\n","\r\n").encode()
+place = Path("Chrono.rbxlx").read_bytes()
+assert header.endswith(b"exit /b\r\n::PLACE_XML::\r\n")
+assert b"::PLACE_XML::" not in place
+Path("Play-Chrono.cmd").write_bytes(header+place)
+assert Path("Play-Chrono.cmd").read_bytes().rsplit(b"::PLACE_XML::",1)[1].lstrip() == place

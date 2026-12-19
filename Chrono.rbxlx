@@ -1,43 +1,151 @@
-<roblox version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties></Item><Item class="ReplicatedStorage" referent="RBX1"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX2"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Armor</string><ProtectedString name="Source">-- Shared geometry for the live rig and preview mannequin.
-local data = require(script.Parent.RiderData)
+<roblox version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties></Item><Item class="ReplicatedStorage" referent="RBX1"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX2"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Armor</string><ProtectedString name="Source">-- Local-space plating on both preview and live rigs. No collidable cosmetics.
+local D=require(script.Parent.RiderData)
+local V,C=Vector3.new,CFrame.new
+local rgb=Color3.fromRGB
+local metal,light=Enum.Material.Metal,Enum.Material.Neon
+local dark,silver,blue=rgb(27,32,42),rgb(201,222,232),rgb(40,182,255)
+local sea,white=rgb(15,53,125),rgb(235,255,255)
+local function ring(p,tint,radius)
+	local e=Instance.new("ParticleEmitter")
+	e.Texture="rbxasset://textures/particles/smoke_main.dds"
+	e.Size=NumberSequence.new(radius)
+	e.Color=ColorSequence.new(tint)
+	e.Transparency=NumberSequence.new(.79,1)
+	e.Lifetime=NumberRange.new(.35,.65)
+	e.Rate=7
+	e.RotSpeed=NumberRange.new(110,210)
+	e.Speed=NumberRange.new(1,2)
+	e.SpreadAngle=Vector2.new(65,65)
+	e.Parent=p
+end
+local function arc(p,length,tint,wind)
+	local a,b=Instance.new("Attachment",p),Instance.new("Attachment",p)
+	a.Position=V(-length/2,.35,0)
+	b.Position=V(length/2,-.35,0)
+	local line=Instance.new(wind and "Trail" or "Beam")
+	line.Attachment0=a
+	line.Attachment1=b
+	line.Color=ColorSequence.new(tint)
+	line.LightEmission=1
+	line.FaceCamera=true
+	if wind then
+		line.Lifetime=.22
+		line.Transparency=NumberSequence.new(.35,1)
+	else
+		line.Width0=.055
+		line.Width1=.015
+		line.CurveSize0=.8
+		line.CurveSize1=.65
+		line.Segments=5
+		game:GetService("TweenService"):Create(line,TweenInfo.new(.09,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1,true),
+			{CurveSize0=-.42,CurveSize1=-.85}):Play()
+	end
+	line.Parent=p
+end
 return function(rig,d)
-	local old = rig:FindFirstChild("Suit")
+	local old=rig:FindFirstChild("Suit")
 	if old then old:Destroy() end
-	if not d then return end
-	local suit = Instance.new("Model")
+	if not d or not D.Forms[d.Form] then return end
+	local suit=Instance.new("Model",rig)
 	suit.Name="Suit"
-	suit.Parent=rig
-	local color=data.Colors[d.Color]
-	local dark=Color3.fromRGB(24,30,46)
-	local head=rig.Head
-	local body=rig:FindFirstChild("UpperTorso") or rig.Torso
-	local function plate(base,size,x,y,z,tint,angle)
+	local function plate(base,size,x,y,z,tint,angle,kind,shape)
 		local p=Instance.new("Part")
 		p.Size=size
 		p.Color=tint
-		p.Material=tint==dark and Enum.Material.Metal or Enum.Material.Neon
+		p.Material=kind or metal
+		p.Reflectance=kind==light and 0 or (d.Form=="Deluge" and .28 or .09)
 		p.CanCollide=false
 		p.CanQuery=false
 		p.CanTouch=false
 		p.Massless=true
-		p.CFrame=base.CFrame*CFrame.new(x,y,z)*CFrame.Angles(0,0,math.rad(angle or 0))
+		if shape then p.Shape=shape end
+		p.CFrame=base.CFrame*C(x,y,z)*CFrame.Angles(0,0,math.rad(angle or 0))
 		p.Parent=suit
-		local weld=Instance.new("WeldConstraint")
+		local weld=Instance.new("WeldConstraint",p)
 		weld.Part0=base
 		weld.Part1=p
-		weld.Parent=p
+		return p
 	end
-	local v=Vector3.new
-	plate(head,v(1.42,1.25,1.35),0,0,0,dark)
-	plate(body,v(2.12,1.35,1.22),0,0,0,dark)
-	plate(body,v(2.2,.32,1.3),0,-.7,0,dark)
-	plate(body,v(.62,.43,.18),0,-.7,-.7,d.Belt=="Orbit" and data.Colors.Gold or color)
-	local tilt=({Flare=25,Surge=-15,Bastion=0,Eclipse=45})[d.Form]
-	for _,s in ipairs({-1,1}) do
-		plate(head,v(.62,.2,.1),s*.32,0,-.7,color,s*tilt)
-		plate(body,v(.94,.32,.12),s*.49,.12,-.65,color,s*tilt)
-		plate(body,v(.5,d.Form=="Bastion" and .8 or .36,1.25),s*1.12,.52,0,color)
-		if d.Trim=="Crown" then plate(head,v(.15,.78,.3),s*.48,.75,0,color,-s*18) end
+	local head=rig.Head
+	local body=rig:FindFirstChild("UpperTorso") or rig.Torso
+	local waist=rig:FindFirstChild("LowerTorso") or body
+	local volt,wind=d.Form=="Voltus",d.Form=="Cyclone"
+	local base=volt and dark or (wind and white or sea)
+	local main=D.Colors[d.Color]
+	local glow=volt and blue or (wind and main or D.Colors.Ice)
+	local ball=Enum.PartType.Ball
+	local beltY=waist==body and -.73 or 0
+	plate(waist,V(2.16,.36,1.34),0,beltY,0,dark)
+	plate(waist,V(.72,.46,.23),0,beltY,-.73,silver)
+	plate(waist,V(.4,.4,.16),0,beltY,-.87,main,volt and 45 or 0,light,not volt and ball or nil)
+	plate(body,V(2.13,1.36,1.27),0,0,0,base)
+	plate(head,V(1.56,1.49,1.54),0,0,0,base,0,metal,wind and ball or nil)
+	plate(head,V(1.45,.57,.18),0,.02,-.75,dark)
+	for _,sign in ipairs({-1,1}) do
+		local side=sign==1 and "Right" or "Left"
+		local arm=rig:FindFirstChild(side.."UpperArm") or rig:FindFirstChild(side.." Arm")
+		local fore=rig:FindFirstChild(side.."LowerArm") or arm
+		local leg=rig:FindFirstChild(side.."LowerLeg") or rig:FindFirstChild(side.." Leg")
+		if arm then
+			plate(arm,V(1.1,volt and .54 or .79,1.15),0,.26,0,volt and main or silver,sign*-15)
+			local cuff=plate(fore,V(1.03,.6,1.06),0,fore==arm and -.45 or 0,0,base)
+			plate(fore,V(1.08,.14,1.1),0,fore==arm and -.56 or -.15,0,main,wind and 12 or 0,light)
+			if volt or wind then arc(cuff,1.1,glow,wind) end
+		end
+		if leg then
+			local boot=plate(leg,V(1.04,.86,1.08),0,-.12,0,base)
+			plate(leg,V(1.06,.14,1.12),0,.23,0,main,sign*8,light)
+			if not volt then ring(boot,glow,wind and 1.7 or 1.15) end
+			if wind then arc(boot,.75,blue,true) end
+		end
+		if volt then
+			plate(head,V(.1,.89,.12),sign*.55,.9,0,main,-sign*16,light)
+			plate(head,V(.72,.15,.12),sign*.33,.06,-.88,main,sign*24,light)
+			plate(head,V(.38,.09,.1),sign*.39,-.04,-.89,blue,-sign*37,light)
+			plate(body,V(.83,.32,.12),sign*.66,.29,-.69,main,sign*28)
+			if arm then
+				plate(arm,V(.22,.92,.45),sign*.27,.65,0,main,-sign*36)
+				plate(arm,V(.14,.56,.32),sign*.42,.55,-.3,blue,-sign*53,light)
+			end
+		elseif wind then
+			for i=1,3 do plate(head,V(.36,.06,.2),sign*.66,.1-i*.1,-.51,main,sign*22) end
+			local scarf=plate(body,V(.48,2.05,.15),sign*.64,-.35,1.03,main,sign*32,Enum.Material.Glass)
+			scarf.Transparency=.46
+		else
+			for i=1,3 do
+				plate(head,V(.15,.07,.48),sign*.79,.23-i*.15,0,silver,12)
+				plate(body,V(.83,.27,.22),sign*.68,.7-i*.34,-.68,silver,sign*13)
+				if arm then plate(arm,V(1.18,.24,1.21),0,.79-i*.22,0,i==1 and silver or sea,sign*-14) end
+			end
+			plate(head,V(.15,1.19,1.5),sign*.76,0,0,silver)
+		end
+	end
+	if volt then
+		local brow=plate(head,V(.15,.17,.12),0,.07,-.9,blue,45,light)
+		arc(brow,1.28,blue,false)
+		plate(body,V(.22,.72,.13),0,.27,-.81,blue,-34,light)
+		plate(body,V(.52,.15,.14),0,0,-.82,blue,8,light)
+		plate(body,V(.2,.75,.13),0,-.28,-.81,blue,-34,light)
+	elseif wind then
+		-- Segmented spiral visor and curved chest bands.
+		for i=1,14 do
+			local t=i*.52
+			local r=.045+i*.018
+			plate(head,V(.065,r*.62,.08),math.cos(t)*r,math.sin(t)*r,-.89,main,math.deg(t),light)
+		end
+		for i=-3,3 do
+			plate(body,V(.36,.24,.1),i*.29,math.sin(i*.65)*.3,-.7,main,math.cos(i*.65)*34,light)
+		end
+		plate(body,V(2.19,.22,1.36),0,-.29,0,dark,11)
+	else
+		for i=-4,4 do
+			plate(head,V(.072,.53-.08*(i%3),.1),i*.15,.03,-.9,glow,-7,light)
+		end
+		plate(body,V(.5,.5,.14),0,.1,-.85,main,45,light)
+		plate(body,V(.68,.62,.22),0,-.11,-.86,glow,0,light,ball)
+		for i=1,6 do
+			plate(body,V(.085,.13,.06),i*.29-1,.46-(i%3)*.38,-.82,glow,0,Enum.Material.Glass,ball)
+		end
 	end
 end
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">EnemyStats</string><ProtectedString name="Source">-- Base attributes before zone scaling.
@@ -45,32 +153,21 @@ return {
 	Drone={HP=50,Speed=11,Damage=9,Interval=1.45},
 	Warden={HP=320,Speed=14,Damage=22,Interval=1.15},
 }
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">RiderData</string><ProtectedString name="Source">-- HP, speed and base strike power. Equipment is cosmetic.
-local forms = {
-	Flare = {150, 23, 18},
-	Surge = {135, 28, 17},
-	Bastion = {195, 19, 16},
-	Eclipse = {145, 22, 21},
-}
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">RiderData</string><ProtectedString name="Source">-- HP, movement speed, base strike. All belts use the Duel profile in PvP.
+local rgb=Color3.fromRGB
 return {
-	Forms = forms, Civilian = {90,16,8}, Duel = {160,23,18},
-	Colors = {Ruby=Color3.fromRGB(242,61,78), Ice=Color3.fromRGB(57,221,255),
-		Gold=Color3.fromRGB(255,185,52), Violet=Color3.fromRGB(162,105,255)},
-	-- slot, price, icon, description
-	Items = {
-		Flare={"Form",0,"☀","Balanced solar armor"},
-		Surge={"Form",150,"ϟ","Fast pursuit armor"},
-		Bastion={"Form",250,"⬟","Heavy siege plating"},
-		Eclipse={"Form",350,"☾","High impact strikes"},
-		Core={"Belt",0,"◉","Standard drive"},
-		Orbit={"Belt",100,"◎","Gold reactor buckle"},
-		Plain={"Trim",0,"◇","Remove crest"},
-		Crown={"Trim",120,"♛","Twin luminous fins"},
+	Forms={Voltus={155,24,20},Cyclone={135,29,17},Deluge={205,19,16}},
+	Civilian={90,16,8}, Duel={160,23,18},
+	Colors={Ruby=rgb(242,61,78),Ice=rgb(57,221,255),Gold=rgb(255,185,52),Violet=rgb(162,105,255),
+		Voltus=rgb(255,222,22),Cyclone=rgb(52,235,210),Deluge=rgb(70,162,255)},
+	Order={"Voltus","Cyclone","Deluge"},
+	Items={
+		Voltus={"Belt",500,"ϟ","Lightning  •  Striker"},
+		Cyclone={"Belt",500,"◎","Hurricane  •  Speed"},
+		Deluge={"Belt",500,"≈","Flood  •  Defense"},
 	},
-	Cooldowns = {Strike=0.38,Kick=10,Dodge=2,T=15},
-	KickPower=3, Combo={1,1.15,1.6},
-	-- Optional published animation URIs, keyed by Strike1..3, Kick, Dodge, T, Idle, Wave.
-	Animations={},
+	Cooldowns={Strike=.38,Kick=10,Dodge=2,T=15},
+	KickPower=3,Combo={1,1.15,1.6},Animations={},
 }
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Zones</string><ProtectedString name="Source">-- Each count is a wave. A single Warden follows the last count.
 return {
@@ -78,10 +175,40 @@ return {
 	["Desert Wasteland"]={Rank=2,Level=3,Coins=125,XP=100,Waves={3,4},Tint=Color3.fromRGB(255,164,70)},
 	["Cyber Forest"]={Rank=3,Level=6,Coins=200,XP=150,Waves={3,4,5},Tint=Color3.fromRGB(42,255,162)},
 }
-</ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX7"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX8"><Properties><string name="Name">GameManager</string><ProtectedString name="Source">-- Central authority for character lifecycle, travel, inventory and combat.
+</ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX7"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Belts</string><ProtectedString name="Source">-- No yielding between the balance check and the completed purchase.
+local B={}
+function B.migrate(d)
+	if not d.BeltGrant then
+		d.Coins=math.max(500,d.Coins)
+		d.BeltGrant=true
+		d.Belt="None"
+		d.Form="Civilian"
+		d.Color="Ice"
+	end
+	return d
+end
+function B.equip(d,catalog,key,shop)
+	local item=catalog.Items[key]
+	if not item then return false end
+	if not d.Owned[key] then
+		if not shop or d.Coins&lt;item[2] then return false end
+		d.Coins=d.Coins-item[2]
+		d.Owned[key]=true
+	end
+	d.Belt=key
+	d.Form=key
+	d.Color=key
+	return true
+end
+function B.ready(d,catalog)
+	return d.Owned[d.Belt]==true and d.Belt==d.Form and catalog.Items[d.Belt]~=nil
+end
+return B
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX9"><Properties><string name="Name">GameManager</string><ProtectedString name="Source">-- Central authority for character lifecycle, travel, inventory and combat.
 local impulse=require(script.Parent.Impulse)
 local S=require(script.Parent.Session)
 local Melee=require(script.Parent.Melee)
+local Belts=require(script.Parent.Belts)
 local Profiles=require(script.Parent.Profiles)
 local Players=game:GetService("Players")
 local W,D=S.World,S.Data
@@ -125,7 +252,7 @@ local function join(p)
 		if shield then shield:Destroy() end
 		r.h=h
 		r.root=root
-		S.move(p,"Lobby",W.Lobby)
+		S.move(p,"Lobby",Belts.ready(r.data,D) and W.Lobby or W.Start)
 		h.Died:Connect(function()
 			if r.h~=h or S.Players[p]~=r then return end
 			if r.area=="Zone" then
@@ -162,6 +289,10 @@ for _,t in ipairs(W.Stations) do
 		local r=S.live(p)
 		if not r or not near(r,t) then return end
 		local key=t[2]
+		if (key=="Court" or key=="Map") and not Belts.ready(r.data,D) then
+			S.Net:FireClient(p,"Notice","Choose your first belt at the gold shop")
+			return
+		end
 		if W[key] then S.move(p,key,W[key])
 		elseif S.Zones[key] then S.Start:Fire(p,key)
 		else S.Net:FireClient(p,"Menu",key) end
@@ -169,22 +300,31 @@ for _,t in ipairs(W.Stations) do
 end
 local function equip(p,r,key)
 	local d=r.data
-	local item=D.Items[key]
-	if item then
-		if not d.Owned[key] then
-			if not near(r,W.Stations[2]) then return end
-			if d.Coins&lt;item[2] then S.Net:FireClient(p,"Notice","Insufficient coins") return end
-			d.Coins=d.Coins-item[2]
-			d.Owned[key]=true
-		elseif not near(r,W.Stations[1]) and not near(r,W.Stations[2]) then return end
-		d[item[1]]=key
-	elseif D.Colors[key] and near(r,W.Stations[1]) then d.Color=key
+	local shop=near(r,W.Stations[2])
+	if not shop and not near(r,W.Stations[1]) then return end
+	if D.Items[key] then
+		if not Belts.equip(d,D,key,shop) then
+			S.Net:FireClient(p,"Notice","Buy this belt for 500 points at the shop")
+			return
+		end
+		if r.suited then
+			local fraction=r.h.Health/r.h.MaxHealth
+			r.h.MaxHealth=D.Forms[key][1]
+			r.h.Health=fraction*r.h.MaxHealth
+			r.h.WalkSpeed=D.Forms[key][2]
+		end
+		S.Net:FireClient(p,"Notice",key.." equipped")
+	elseif not shop and D.Colors[key] and Belts.ready(d,D) then d.Color=key
 	else return end
 	if r.suited then S.Armor(r.h.Parent,d) end
 	S.sync(p)
 end
 local function action(p,r,key,now,direction)
 	local a=r.match
+	if not Belts.ready(r.data,D) then
+		if key=="T" then S.Net:FireClient(p,"Notice","Buy a belt at the gold shop first") end
+		return
+	end
 	if key~="T" and not a then return end
 	if key=="Kick" and not r.suited then return end
 	if r.area=="Duel" and workspace:GetServerTimeNow()&gt;=(p:GetAttribute("Deadline") or math.huge) then return end
@@ -216,7 +356,7 @@ local function action(p,r,key,now,direction)
 		Melee.attack(p,r,key,now)
 		return
 	end
-	S.Net:FireAllClients("FX",p,fx,r.data.Color)
+	S.Net:FireAllClients("FX",p,fx,r.data.Color,r.suited and r.data.Form or nil)
 end
 S.Net.OnServerEvent:Connect(function(p,key,arg)
 	local r=S.live(p)
@@ -267,7 +407,7 @@ while task.wait(.25) do
 	end
 	W.Board.Text=table.concat(lines,"\n")
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Impulse</string><ProtectedString name="Source">-- Horizontal constraint preserves gravity and collision response. Supersede an
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Impulse</string><ProtectedString name="Source">-- Horizontal constraint preserves gravity and collision response. Supersede an
 -- existing lunge on stagger, then release control to normal Humanoid movement.
 return function(root,velocity,duration)
 	local old=root:FindFirstChild("ChronoDrive")
@@ -286,7 +426,7 @@ return function(root,velocity,duration)
 	drive.Parent=attachment
 	game:GetService("Debris"):AddItem(attachment,duration)
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Melee</string><ProtectedString name="Source">-- Commit attacks before impact. Only a live attacker in the original match can connect.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Melee</string><ProtectedString name="Source">-- Commit attacks before impact. Only a live attacker in the original match can connect.
 local impulse=require(script.Parent.Impulse)
 local S=require(script.Parent.Session)
 local D=S.Data
@@ -365,14 +505,14 @@ function M.attack(p,r,key,now)
 	end)
 end
 return M
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Profiles</string><ProtectedString name="Source">-- One renewable lease per user. Studio never writes production keys.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Profiles</string><ProtectedString name="Source">-- One renewable lease per user. Studio never writes production keys.
+local Belts=require(script.Parent.Belts)
 local studio=game:GetService("RunService"):IsStudio()
 local db
 if not studio then db=game:GetService("DataStoreService"):GetDataStore("Chrono_v1") end
 local profiles={}
 local function fresh()
-	return {Owned={Flare=true,Core=true,Plain=true},Form="Flare",Color="Ruby",Belt="Core",Trim="Plain",
-		Coins=100,XP=0,Clears=0,History={}}
+	return Belts.migrate({Owned={},Coins=0,XP=0,Clears=0,History={}})
 end
 local function transact(record,opening,closing)
 	if studio then return true end
@@ -387,7 +527,7 @@ local function transact(record,opening,closing)
 					if old and old.owner~=record.id and old.expires&gt;os.time() then return nil end
 				elseif not old or old.owner~=record.id then return nil end
 				return {owner=record.id,expires=closing and 0 or os.time()+180,
-					data=opening and old and old.data or record.data}
+					data=opening and old and Belts.migrate(old.data) or record.data}
 			end)
 		end)
 		if success and result then
@@ -410,7 +550,7 @@ function profiles.save(r,closing)
 	return transact(r,false,closing)
 end
 return profiles
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX12"><Properties><string name="Name">PvPHandler</string><ProtectedString name="Source">-- Revalidate both occupants every tick. A changed pair restarts the countdown.
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX13"><Properties><string name="Name">PvPHandler</string><ProtectedString name="Source">-- Revalidate both occupants every tick. A changed pair restarts the countdown.
 local S=require(script.Parent.Session)
 local function occupant(i)
 	local pad=S.World.Pads[i]
@@ -466,7 +606,7 @@ while task.wait(.1) do
 		end
 	end
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Session</string><ProtectedString name="Source">-- Only server scripts share mutable session state.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Session</string><ProtectedString name="Source">-- Only server scripts share mutable session state.
 local W=require(script.Parent.World)
 local S={Players={},World=W,Duels={},Start=Instance.new("BindableEvent")}
 local shared=game.ReplicatedStorage.Shared
@@ -526,7 +666,7 @@ function S.leave(p,msg)
 	S.Net:FireClient(p,"Notice",msg)
 end
 return S
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX14"><Properties><string name="Name">WaveManager</string><ProtectedString name="Source">-- Server-owned drone rigs. Direct pursuit on clear ground, paths around cover.
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX15"><Properties><string name="Name">WaveManager</string><ProtectedString name="Source">-- Server-owned drone rigs. Direct pursuit on clear ground, paths around cover.
 local S=require(script.Parent.Session)
 local Melee=require(script.Parent.Melee)
 local stats=require(game.ReplicatedStorage.Shared.EnemyStats)
@@ -658,14 +798,14 @@ S.Start.Event:Connect(function(p,key)
 	d.XP=d.XP+z.XP
 	S.leave(p,"Cleared!  +"..z.Coins.." CC   +"..z.XP.." XP")
 end)
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">World</string><ProtectedString name="Source">-- All coordinates are local to a single place. Arenas have solid boundaries.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">World</string><ProtectedString name="Source">-- All coordinates are local to a single place. Arenas have solid boundaries.
 local zones=require(game.ReplicatedStorage.Shared.Zones)
 local V=Vector3.new
 local dark=Color3.fromRGB(19,25,42)
 local cyan=Color3.fromRGB(52,223,255)
 local gold=Color3.fromRGB(255,182,65)
 local red=Color3.fromRGB(255,68,100)
-local W={Lobby=V(0,6,20),Map=V(0,6,-210),Court=V(0,6,230),Pads={},Stations={}}
+local W={Start=V(23,5,13),Lobby=V(0,6,20),Map=V(0,6,-210),Court=V(0,6,230),Pads={},Stations={}}
 local function part(parent,pos,size,color,glow)
 	local p=Instance.new("Part")
 	p.Anchored=true
@@ -720,7 +860,7 @@ room(workspace,V.zero,cyan)
 room(workspace,V(0,0,-220),cyan)
 room(workspace,V(0,0,220),gold)
 terminal("Lobby","Customize",V(-23,3,5),"01   /   FITTING",cyan)
-terminal("Lobby","Shop",V(23,3,5),"02   /   CHRONO MARKET",gold)
+terminal("Lobby","Shop",V(23,3,5),"BELT SHOP   /   500 POINTS",gold)
 terminal("Lobby","Map",V(-14,3,-24),"03   /   MISSIONS",cyan)
 terminal("Lobby","Court",V(14,3,-24),"04   /   CHALLENGER",red)
 W.Board=sign(part(workspace,V(0,5,-42),V(22,10,2),dark),"ZONE CLEARS")
@@ -761,7 +901,7 @@ function W.arena(zone)
 	end}
 end
 return W
-</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX16"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX17"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX18"><Properties><string name="Name">CustomizationGUI</string><ProtectedString name="Source">-- One persistent HUD. Server snapshots alone update purchases and equips.
+</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX17"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX18"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">CustomizationGUI</string><ProtectedString name="Source">-- One persistent HUD. Server snapshots alone update purchases and equips.
 local player=game.Players.LocalPlayer
 local rs=game.ReplicatedStorage
 local net=rs:WaitForChild("Chrono")
@@ -801,7 +941,7 @@ local panel=widget(gui,"Frame",nil,.08,.19,.84,.61)
 panel.Visible=false
 local preview=widget(panel,"ViewportFrame",nil,.02,.12,.34,.78)
 local camera=Instance.new("Camera")
-camera.CFrame=CFrame.lookAt(Vector3.new(2,1,7),Vector3.zero)
+camera.CFrame=CFrame.lookAt(Vector3.new(1.6,.6,9.6),Vector3.zero)
 camera.FieldOfView=46
 camera.Parent=preview
 preview.CurrentCamera=camera
@@ -814,8 +954,22 @@ for name,y in pairs({Head=1.45,UpperTorso=0}) do
 	p.Name=name
 	p.Size=name=="Head" and Vector3.one or Vector3.new(2,1.3,1)
 	p.Anchored=name=="UpperTorso"
-	p.CFrame=CFrame.new(0,y-.45,0)*CFrame.Angles(0,math.pi,0)
+	p.CFrame=CFrame.new(0,y+.35,0)*CFrame.Angles(0,math.pi,0)
 	p.Parent=rig
+end
+-- Full silhouette, including boots, gauntlets and buckle.
+for _,side in ipairs({-1,1}) do
+	local prefix=side==1 and "Right" or "Left"
+	for name,y in pairs({UpperArm=.55,LowerArm=-.44,LowerLeg=-1.65}) do
+		local limb=Instance.new("Part")
+		limb.Name=prefix..name
+		limb.Anchored=true
+		limb.Color=ink
+		local leg=name=="LowerLeg"
+		limb.Size=Vector3.new(.92,leg and 2.1 or 1,.95)
+		limb.CFrame=CFrame.new(-side*(leg and .65 or 1.58),y,0)*CFrame.Angles(0,math.pi,0)
+		limb.Parent=rig
+	end
 end
 local neck=Instance.new("Motor6D")
 neck.Name="Neck"
@@ -834,35 +988,55 @@ else
 end
 local title=widget(panel,"TextLabel","",.02,0,.8,.11)
 widget(panel,"TextButton","×",.86,0,.13,.11).Activated:Connect(function() panel.Visible=false end)
-local data,area,mode
+local data,area,mode,selected
+local opened=false
 local rows={}
+local buy=widget(panel,"TextButton","",.38,.79,.59,.16)
+local function show(key)
+	selected=key
+	local d=table.clone(data)
+	if key then
+		d.Form=key
+		d.Belt=key
+		d.Color=key
+		if mode=="Customize" and key==data.Form then d.Color=data.Color end
+	end
+	armor(rig,d)
+	if not key then title.Text="Visit the gold shop first" buy.Visible=false return end
+	local stats=D.Forms[key]
+	title.Text=string.format("RIDER %s    •    %d HP    /    %d SPD    /    %d ATK",string.upper(key),stats[1],stats[2],stats[3])
+	buy.Visible=true
+	buy.BackgroundColor3=Color3.fromRGB(12,100,90)
+	buy.Text=data.Owned[key] and (data.Form==key and "Equipped   /   Close" or "Equip "..key)
+		or "Buy "..key.." belt   •   "..D.Items[key][2].." points"
+end
+buy.Activated:Connect(function()
+	if selected and selected~=data.Form then net:FireServer("Equip",selected)
+	else panel.Visible=false end
+end)
 local function draw()
 	for _,b in ipairs(rows) do b:Destroy() end
 	table.clear(rows)
-	title.Text=mode.."   /   "..data.Form.."   •   "..data.Color
-	armor(rig,data)
-	local function row(key,label)
-		local i=#rows
-		local b=widget(panel,"TextButton",label,.38,.12+i*.071,.6,.066)
-		b.BackgroundColor3=D.Colors[key] or Color3.fromRGB(34,55,77)
-		local function show()
-			local d=table.clone(data)
+	for _,key in ipairs(D.Order) do
+		if mode=="Shop" or data.Owned[key] then
 			local item=D.Items[key]
-			d[item and item[1] or "Color"]=key
-			armor(rig,d)
-		end
-		b.MouseEnter:Connect(show)
-		b.Activated:Connect(function() show() net:FireServer("Equip",key) end)
-		table.insert(rows,b)
-	end
-	for _,key in ipairs({"Flare","Surge","Bastion","Eclipse","Core","Orbit","Plain","Crown"}) do
-		local item=D.Items[key]
-		if data.Owned[key] or mode=="Shop" then
-			local price=data.Owned[key] and (data[item[1]]==key and "Equipped" or "Equip") or "Buy "..item[2].." CC"
-			row(key,item[3].."  "..key.."  /  "..item[4].."  •  "..price)
+			local label=item[3].."   "..key.."    /    "..item[4].."    •    "..(data.Owned[key] and "Owned" or "500 pts")
+			local button=widget(panel,"TextButton",label,.38,.14+#rows*.16,.59,.14)
+			button.TextColor3=D.Colors[key]
+			button.BackgroundColor3=Color3.fromRGB(36,51,73)
+			button.Activated:Connect(function() show(key) end)
+			table.insert(rows,button)
 		end
 	end
-	if mode=="Customize" then for color in pairs(D.Colors) do row(color,color) end end
+	if mode=="Customize" and D.Forms[data.Form] then
+		for i,key in ipairs({"Ruby","Ice","Gold","Violet"}) do
+			local b=widget(panel,"TextButton",key,.38+(i-1)*.15,.63,.14,.11)
+			b.TextColor3=D.Colors[key]
+			b.Activated:Connect(function() net:FireServer("Equip",key) end)
+			table.insert(rows,b)
+		end
+	end
+	show(D.Forms[data.Form] and data.Form or (mode=="Shop" and D.Order[1] or nil))
 end
 local buttons={}
 local labels={T="T  Henshin",Strike="Strike",Kick="Q  Kick",Dodge="Shift  Dodge",Wave="Wave",Watch="Watch",Home="Lobby"}
@@ -883,7 +1057,14 @@ local serial=0
 net.OnClientEvent:Connect(function(op,a,b)
 	if op=="State" then
 		if area~=b then panel.Visible=false table.clear(timers) end
+		local previous=data and data.Form
 		data,area=a,b
+		if previous and previous~=data.Form then panel.Visible=false end
+		if area=="Lobby" and not opened and data.Belt=="None" then
+			opened=true
+			mode="Shop"
+			panel.Visible=true
+		end
 		local combat=b=="Zone" or b=="Duel"
 		for key,button in pairs(buttons) do
 			button.Visible=key=="T" or (combat and D.Cooldowns[key]~=nil)
@@ -923,7 +1104,7 @@ while task.wait(.15) do
 		local h=target.Character and target.Character:FindFirstChildOfClass("Humanoid")
 		if h then
 			if workspace.CurrentCamera.CameraSubject~=h then workspace.CurrentCamera.CameraSubject=h end
-			hud.Text=string.format("%s  %d/%d HP   •   Lv %d   •   %d CC   •   %d XP",id and target.Name or data.Form,
+			hud.Text=string.format("%s  %d/%d HP   •   Lv %d   •   %d pts   •   %d XP",id and target.Name or data.Form,
 				math.ceil(h.Health),h.MaxHealth,1+math.floor(data.XP/100),data.Coins,data.XP)
 		end
 		local endTime=target:GetAttribute("Deadline")
@@ -935,7 +1116,7 @@ while task.wait(.15) do
 		end
 	end
 end
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">Motion</string><ProtectedString name="Source">-- Additive poses over the default Animator. Restore the previous pose before
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX20"><Properties><string name="Name">Motion</string><ProtectedString name="Source">-- Additive poses over the default Animator. Restore the previous pose before
 -- each animation evaluation to avoid accumulating transforms on idle joints.
 local Run=game:GetService("RunService")
 local input=game:GetService("UserInputService")
@@ -972,7 +1153,7 @@ local function sound(root,file,speed)
 	s:Play()
 	debris:AddItem(s,4)
 end
-local function pose(c,key,duration)
+local function pose(c,key,duration,form)
 	local h=c:FindFirstChildOfClass("Humanoid")
 	local controller=h or c:FindFirstChildOfClass("AnimationController")
 	local animator=controller and controller:FindFirstChildOfClass("Animator")
@@ -989,10 +1170,10 @@ local function pose(c,key,duration)
 	for _,joint in ipairs(c:GetDescendants()) do
 		if joint:IsA("Motor6D") and joint.Part1 then joints[joint.Part1.Name]=joint end
 	end
-	poses[c]={joints=joints,key=key,start=os.clock(),duration=duration}
+	poses[c]={form=form,joints=joints,key=key,start=os.clock(),duration=duration}
 end
 local shake=0
-net.OnClientEvent:Connect(function(op,p,key,color)
+net.OnClientEvent:Connect(function(op,p,key,color,form)
 	local cam=workspace.CurrentCamera
 	if op=="Hit" and p and p.Parent and (cam.CFrame.Position-p.Position).Magnitude&lt;100 then
 		burst(p,D.Colors.Gold,key&gt;20 and 32 or 12)
@@ -1003,7 +1184,7 @@ net.OnClientEvent:Connect(function(op,p,key,color)
 		local root=c and c:FindFirstChild("HumanoidRootPart")
 		if not root or (cam.CFrame.Position-root.Position).Magnitude&gt;150 then return end
 		local durations={T=.8,Strike1=.33,Strike2=.37,Strike3=.56,Kick=.74,Wave=1.5,Dodge=.46}
-		pose(c,key,durations[key])
+		pose(c,key,durations[key],form)
 		if key=="T" or key=="Kick" then
 			burst(root,D.Colors[color],key=="T" and 100 or 44)
 			sound(root,"electronicpingshort.wav",key=="T" and .72 or 1.4)
@@ -1040,8 +1221,28 @@ Run.PreSimulation:Connect(function()
 				add(left,A(0,0,-1.1*k))
 			elseif key=="Wave" then add(right,A(0,0,(2.6+.32*math.sin(19*t))*math.min(1,k*3)))
 			elseif key=="T" then
-				add(right,A(1.6*k,0,-.65*k))
-				add(left,A(.6*k,0,-1.35*k))
+				local legR=j.RightUpperLeg or j["Right Leg"]
+				local legL=j.LeftUpperLeg or j["Left Leg"]
+				if state.form=="Cyclone" then
+					add(body,A(0,math.pi*2*t*t*(3-2*t),.22*k))
+					add(right,A(0,0,1.52*k))
+					add(left,A(0,0,-1.52*k))
+					add(legR,A(1.35*k,0,.64*k))
+				elseif state.form=="Deluge" then
+					add(body,CFrame.new(0,-.38*k,0)*A(-.28*k,0,0))
+					add(right,A(1.25*k,0,-.77*k))
+					add(left,A(1.25*k,0,.77*k))
+					add(legL,A(.62*k,0,-.28*k))
+					add(legR,A(.62*k,0,.28*k))
+					add(j.LeftLowerLeg,A(-1.1*k,0,0))
+					add(j.RightLowerLeg,A(-1.1*k,0,0))
+				else
+					add(body,A(-.13*k,.48*k,0))
+					add(right,A(1.6*k,0,-.34*k))
+					add(left,A(-.85*k,0,-.42*k))
+					add(legL,A(.23*k,0,-.46*k))
+					add(legR,A(-.23*k,0,.46*k))
+				end
 			else
 				local side=key=="Strike2" and -1 or 1
 				add(body,A(-.18*k,.65*k*side,0))
@@ -1119,5 +1320,5 @@ Run:BindToRenderStep("ChronoFocus",Enum.RenderPriority.Camera.Value+1,function(d
 		shake=shake*math.exp(-19*dt)
 	end
 end)
-</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX20"><Properties><string name="Name">StarterCharacterScripts</string></Properties><Item class="Script" referent="RBX21"><Properties><string name="Name">Health</string><ProtectedString name="Source">-- Disable automatic regeneration during timed duels and waves.
+</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX21"><Properties><string name="Name">StarterCharacterScripts</string></Properties><Item class="Script" referent="RBX22"><Properties><string name="Name">Health</string><ProtectedString name="Source">-- Disable automatic regeneration during timed duels and waves.
 </ProtectedString></Properties></Item></Item></Item></roblox>

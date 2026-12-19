@@ -2,6 +2,7 @@
 local impulse=require(script.Parent.Impulse)
 local S=require(script.Parent.Session)
 local Melee=require(script.Parent.Melee)
+local Belts=require(script.Parent.Belts)
 local Profiles=require(script.Parent.Profiles)
 local Players=game:GetService("Players")
 local W,D=S.World,S.Data
@@ -45,7 +46,7 @@ local function join(p)
 		if shield then shield:Destroy() end
 		r.h=h
 		r.root=root
-		S.move(p,"Lobby",W.Lobby)
+		S.move(p,"Lobby",Belts.ready(r.data,D) and W.Lobby or W.Start)
 		h.Died:Connect(function()
 			if r.h~=h or S.Players[p]~=r then return end
 			if r.area=="Zone" then
@@ -82,6 +83,10 @@ for _,t in ipairs(W.Stations) do
 		local r=S.live(p)
 		if not r or not near(r,t) then return end
 		local key=t[2]
+		if (key=="Court" or key=="Map") and not Belts.ready(r.data,D) then
+			S.Net:FireClient(p,"Notice","Choose your first belt at the gold shop")
+			return
+		end
 		if W[key] then S.move(p,key,W[key])
 		elseif S.Zones[key] then S.Start:Fire(p,key)
 		else S.Net:FireClient(p,"Menu",key) end
@@ -89,22 +94,31 @@ for _,t in ipairs(W.Stations) do
 end
 local function equip(p,r,key)
 	local d=r.data
-	local item=D.Items[key]
-	if item then
-		if not d.Owned[key] then
-			if not near(r,W.Stations[2]) then return end
-			if d.Coins<item[2] then S.Net:FireClient(p,"Notice","Insufficient coins") return end
-			d.Coins=d.Coins-item[2]
-			d.Owned[key]=true
-		elseif not near(r,W.Stations[1]) and not near(r,W.Stations[2]) then return end
-		d[item[1]]=key
-	elseif D.Colors[key] and near(r,W.Stations[1]) then d.Color=key
+	local shop=near(r,W.Stations[2])
+	if not shop and not near(r,W.Stations[1]) then return end
+	if D.Items[key] then
+		if not Belts.equip(d,D,key,shop) then
+			S.Net:FireClient(p,"Notice","Buy this belt for 500 points at the shop")
+			return
+		end
+		if r.suited then
+			local fraction=r.h.Health/r.h.MaxHealth
+			r.h.MaxHealth=D.Forms[key][1]
+			r.h.Health=fraction*r.h.MaxHealth
+			r.h.WalkSpeed=D.Forms[key][2]
+		end
+		S.Net:FireClient(p,"Notice",key.." equipped")
+	elseif not shop and D.Colors[key] and Belts.ready(d,D) then d.Color=key
 	else return end
 	if r.suited then S.Armor(r.h.Parent,d) end
 	S.sync(p)
 end
 local function action(p,r,key,now,direction)
 	local a=r.match
+	if not Belts.ready(r.data,D) then
+		if key=="T" then S.Net:FireClient(p,"Notice","Buy a belt at the gold shop first") end
+		return
+	end
 	if key~="T" and not a then return end
 	if key=="Kick" and not r.suited then return end
 	if r.area=="Duel" and workspace:GetServerTimeNow()>=(p:GetAttribute("Deadline") or math.huge) then return end
@@ -136,7 +150,7 @@ local function action(p,r,key,now,direction)
 		Melee.attack(p,r,key,now)
 		return
 	end
-	S.Net:FireAllClients("FX",p,fx,r.data.Color)
+	S.Net:FireAllClients("FX",p,fx,r.data.Color,r.suited and r.data.Form or nil)
 end
 S.Net.OnServerEvent:Connect(function(p,key,arg)
 	local r=S.live(p)

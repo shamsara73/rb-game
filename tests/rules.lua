@@ -22,14 +22,28 @@ game={GetService=function() return {
 	GenerateGUID=function() id=id+1 return tostring(id) end
 } end}
 task={wait=function() end}
+local B=dofile("Server/Belts.lua")
+script={Parent={Belts=B}}
+require=function(x) return x end
 local profiles=dofile("Server/Profiles.lua")
 local p={UserId=5}
 local r=profiles.open(p)
 assert(r and not profiles.open(p))
-r.data.Coins=340
+assert(r.data.Coins==500 and not B.ready(r.data,D))
+assert(not B.equip(r.data,D,"Voltus",false))
+assert(not B.equip(r.data,D,"Fake",true))
+assert(B.equip(r.data,D,"Voltus",true) and r.data.Coins==0)
+assert(B.equip(r.data,D,"Voltus",true) and r.data.Coins==0)
+assert(not B.equip(r.data,D,"Cyclone",true))
+local old=B.migrate({Coins=970,Owned={Core=true}})
+assert(old.Coins==970 and old.Form=="Civilian")
+for _,key in ipairs(D.Order) do
+	local fresh=B.migrate({Coins=100,Owned={}})
+	assert(B.equip(fresh,D,key,true) and B.ready(fresh,D) and fresh.Coins==0)
+end
 assert(profiles.save(r,true))
 local second=profiles.open(p)
-assert(second.data.Coins==340)
+assert(second.data.Coins==0 and second.data.Form=="Voltus")
 db.p5.expires=0
 local third=profiles.open(p)
 assert(not profiles.save(second,false))
@@ -51,7 +65,7 @@ assert(h.Health==70 and fighter.stun>2.3)
 local callbacks={}
 task.delay=function(t,fn) table.insert(callbacks,fn) end
 local a={zone="City Ruins"}
-local attacker={root={Position=0,CFrame={LookVector=1}},match=a,chainEnd=0,next={},counter=0,data={Form="Flare",XP=0}}
+local attacker={root={Position=0,CFrame={LookVector=1}},match=a,chainEnd=0,next={},counter=0,data={Form="Voltus",XP=0}}
 for i=1,3 do
 	M.attack(p,attacker,"Strike",i*.42)
 	assert(attacker.chain==i)
@@ -95,5 +109,5 @@ swing(-3,false,1)
 swing(10,false,1)
 swing(4,true,1)
 swing(4,false,2)
-assert(h.Health==52)
+assert(h.Health==50)
 print("Facing, reach, cover and valid damage passed")

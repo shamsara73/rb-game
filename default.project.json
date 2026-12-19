@@ -28,6 +28,9 @@
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
+      "Belts": {
+        "$path": "Server/Belts.lua"
+      },
       "GameManager": {
         "$path": "Server/GameManager.server.lua"
       },

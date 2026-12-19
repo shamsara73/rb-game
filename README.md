@@ -1,15 +1,27 @@
-# Chrono • melee action RPG for Roblox
+# Chrono • Storm Riders
 
-Open [Chrono.rbxlx](Chrono.rbxlx) in Roblox Studio. This is an original armored-hero framework. The four forms are Flare, Surge, Bastion and Eclipse. All geometry, particles and menus are generated locally or on the game server. The place is a test build awaiting Studio verification.
+**Windows — [Download Play-Chrono.cmd](https://raw.githubusercontent.com/shamsara73/rb-game/main/Play-Chrono.cmd) and double-click it.** Requires Roblox Studio installed, signed in and associated with .rbxlx files. Keep the Chrono window focused during startup. If Studio opens in edit mode, press F5.
 
-## First play
+The launcher includes the entire place. It writes a uniquely named copy to `%LOCALAPPDATA%\ChronoPlay`, opens it and attempts F5 once after the matching Studio window has focus. It does not install software. Delete unused copies when Studio is closed. For manual play or Mac, open [Chrono.rbxlx](Chrono.rbxlx) and press Play.
 
-1. Download the repository ZIP and extract it. Use File → Open from File on Chrono.rbxlx. Choose standard R15 avatars for testing. No plugins or imported models needed.
-2. Start Play with a character. The server builds the hub. Approach the cyan fitting terminal, use the prompt and hover an owned form or color. Click to equip. The gold market purchases and equips in one click. Start with 100 Chrono Coins.
-3. Walk to Missions, then approach a zone terminal. Its floating card shows difficulty, recommended level and rewards. Enter City Ruins first. Travel resets you to civilian stats. Press T immediately in the arena. Clear the drone waves and Warden. Defeat costs 5% of coins rounded down, capped at 20.
-4. For PvP run Studio's Server & Clients test with three clients. Send two players to Challenger and stand on opposite pads. The third stays in the lobby and clicks Watch. Step off during the five second countdown to cancel. At 180 seconds highest remaining HP wins. Equal HP draws. Leaving forfeits.
-5. Studio uses memory only. Publish a separate private test experience and join it through Roblox to test persistent data. Rejoin after a purchase and a clear. Verify XP, coins, history and cosmetics. Keep production and test universes separate. Save every 60 seconds, on exit and on shutdown. A lease expires after 180 seconds if a server crashes.
-6. For source development edit the Lua files and run `python3 build.py` from the root, then reopen the generated place. Alternatively use Rojo 7 CLI and its Studio plugin with `rojo serve default.project.json` in a blank place without a baseplate. The explicit mappings strip the .module suffix. Keep streaming off for same-server spectating.
+## Your first belt
+
+You spawn beside the gold shop with 500 points. Select a belt to preview it, confirm the purchase, then press **T**. The shop automatically equips your choice. Visit Fitting to change accent colors or swap owned belts.
+
+| Belt | Price | HP | Speed | Strike |
+| --- | ---: | ---: | ---: | ---: |
+| Voltus • lightning | 500 | 155 | 24 | 20 |
+| Cyclone • hurricane | 500 | 135 | 29 | 17 |
+| Deluge • flood | 500 | 205 | 19 | 16 |
+
+The starter grant applies once per saved profile. Older profiles keep progress and receive a minimum balance of 500 on migration. Legacy gear is retired. Local Studio tests start fresh each time. Points use the existing Chrono Coin balance. PvP equalizes armor stats.
+
+## Missions and testing
+
+1. Walk to Missions, then approach a zone terminal. Its floating card shows difficulty, recommended level and rewards. Enter City Ruins first. Travel resets you to civilian stats. Press T immediately in the arena. Clear the drone waves and Warden. Defeat costs 5% of coins rounded down, capped at 20.
+2. For PvP run Studio's Server & Clients test with three clients. Send two players to Challenger and stand on opposite pads. The third stays in the lobby and clicks Watch. Step off during the five second countdown to cancel. At 180 seconds highest remaining HP wins. Equal HP draws. Leaving forfeits.
+3. Studio uses memory only. Publish a separate private test experience and join it through Roblox to test persistent data. Rejoin after a purchase and a clear. Verify XP, coins, history and cosmetics. Keep production and test universes separate. Save every 60 seconds, on exit and on shutdown. A lease expires after 180 seconds if a server crashes.
+4. For source development edit the Lua files and run `python3 build.py` from the root, then reopen the generated place. Alternatively use Rojo 7 CLI and its Studio plugin with `rojo serve default.project.json` in a blank place without a baseplate. The explicit mappings strip the .module suffix. Keep streaming off for same-server spectating.
 
 ## Fighting
 
@@ -30,7 +42,7 @@ Read the white flash on an enemy's visor. Evade just before contact. A strike av
 | --- | --- |
 | ReplicatedStorage/Shared | RiderData, Zones, EnemyStats, Armor ModuleScripts |
 | ReplicatedStorage | Chrono RemoteEvent created by Session |
-| ServerScriptService | GameManager, WaveManager, PvPHandler Scripts and Session, Profiles, World, Melee, Impulse modules |
+| ServerScriptService | GameManager, WaveManager, PvPHandler Scripts and Session, Profiles, World, Melee, Belts, Impulse modules |
 | StarterPlayer/StarterPlayerScripts | CustomizationGUI and Motion LocalScripts |
 | StarterPlayer/StarterCharacterScripts | Health disables passive regeneration |
 | StarterGui | Empty by design. CustomizationGUI mounts a persistent ChronoHUD in PlayerGui |

@@ -5,7 +5,7 @@ local dark=Color3.fromRGB(19,25,42)
 local cyan=Color3.fromRGB(52,223,255)
 local gold=Color3.fromRGB(255,182,65)
 local red=Color3.fromRGB(255,68,100)
-local W={Lobby=V(0,6,20),Map=V(0,6,-210),Court=V(0,6,230),Pads={},Stations={}}
+local W={Start=V(23,5,13),Lobby=V(0,6,20),Map=V(0,6,-210),Court=V(0,6,230),Pads={},Stations={}}
 local function part(parent,pos,size,color,glow)
 	local p=Instance.new("Part")
 	p.Anchored=true
@@ -60,7 +60,7 @@ room(workspace,V.zero,cyan)
 room(workspace,V(0,0,-220),cyan)
 room(workspace,V(0,0,220),gold)
 terminal("Lobby","Customize",V(-23,3,5),"01   /   FITTING",cyan)
-terminal("Lobby","Shop",V(23,3,5),"02   /   CHRONO MARKET",gold)
+terminal("Lobby","Shop",V(23,3,5),"BELT SHOP   /   500 POINTS",gold)
 terminal("Lobby","Map",V(-14,3,-24),"03   /   MISSIONS",cyan)
 terminal("Lobby","Court",V(14,3,-24),"04   /   CHALLENGER",red)
 W.Board=sign(part(workspace,V(0,5,-42),V(22,10,2),dark),"ZONE CLEARS")

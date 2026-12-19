@@ -1,0 +1,26 @@
+@echo off
+setlocal
+set "CHRONO_SOURCE=%~f0"
+echo Opening Chrono in Roblox Studio. Keep the game window in front.
+powershell.exe -NoProfile -Command ^
+ "$ErrorActionPreference='Stop';" ^
+ "$source=[IO.File]::ReadAllText($env:CHRONO_SOURCE); $xml=$source.Substring($source.LastIndexOf('::PLACE_XML::')+13).TrimStart();" ^
+ "if(!$xml.StartsWith('<roblox ')){throw 'Incomplete download. Download Play-Chrono.cmd again.'};" ^
+ "$folder=Join-Path $env:LOCALAPPDATA 'ChronoPlay'; [void][IO.Directory]::CreateDirectory($folder);" ^
+ "$name='Chrono-'+[guid]::NewGuid().ToString('N').Substring(0,8); $file=Join-Path $folder ($name+'.rbxlx');" ^
+ "[IO.File]::WriteAllText($file,$xml,[Text.UTF8Encoding]::new($false));" ^
+ "Start-Process -FilePath $file; Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName System.Windows.Forms;" ^
+ "$until=(Get-Date).AddSeconds(90); $ready=0;" ^
+ "while((Get-Date) -lt $until){" ^
+ " Start-Sleep -Milliseconds 500; $readyNow=$false;" ^
+ " try { $focus=[Windows.Automation.AutomationElement]::FocusedElement; $app=Get-Process -Id $focus.Current.ProcessId;" ^
+ " $readyNow=($app.ProcessName -eq 'RobloxStudioBeta' -and $app.MainWindowTitle.Contains($name) -and $app.Responding -and $focus.Current.ControlType -ne [Windows.Automation.ControlType]::Edit) } catch {};" ^
+ " if($readyNow){$ready++}else{$ready=0};" ^
+ " if($ready -ge 8){[Windows.Forms.SendKeys]::SendWait('{F5}'); exit 0}" ^
+ "}; Write-Host 'Chrono opened. Press F5 in Studio if the game has not started.'; exit 1"
+if errorlevel 1 (
+ echo If needed, install Roblox Studio, sign in, and open the Chrono place with F5.
+ pause
+)
+exit /b
+::PLACE_XML::

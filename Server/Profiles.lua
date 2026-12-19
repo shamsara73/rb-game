@@ -1,11 +1,11 @@
 -- One renewable lease per user. Studio never writes production keys.
+local Belts=require(script.Parent.Belts)
 local studio=game:GetService("RunService"):IsStudio()
 local db
 if not studio then db=game:GetService("DataStoreService"):GetDataStore("Chrono_v1") end
 local profiles={}
 local function fresh()
-	return {Owned={Flare=true,Core=true,Plain=true},Form="Flare",Color="Ruby",Belt="Core",Trim="Plain",
-		Coins=100,XP=0,Clears=0,History={}}
+	return Belts.migrate({Owned={},Coins=0,XP=0,Clears=0,History={}})
 end
 local function transact(record,opening,closing)
 	if studio then return true end
@@ -20,7 +20,7 @@ local function transact(record,opening,closing)
 					if old and old.owner~=record.id and old.expires>os.time() then return nil end
 				elseif not old or old.owner~=record.id then return nil end
 				return {owner=record.id,expires=closing and 0 or os.time()+180,
-					data=opening and old and old.data or record.data}
+					data=opening and old and Belts.migrate(old.data) or record.data}
 			end)
 		end)
 		if success and result then

@@ -35,7 +35,7 @@ local function sound(root,file,speed)
 	s:Play()
 	debris:AddItem(s,4)
 end
-local function pose(c,key,duration)
+local function pose(c,key,duration,form)
 	local h=c:FindFirstChildOfClass("Humanoid")
 	local controller=h or c:FindFirstChildOfClass("AnimationController")
 	local animator=controller and controller:FindFirstChildOfClass("Animator")
@@ -52,10 +52,10 @@ local function pose(c,key,duration)
 	for _,joint in ipairs(c:GetDescendants()) do
 		if joint:IsA("Motor6D") and joint.Part1 then joints[joint.Part1.Name]=joint end
 	end
-	poses[c]={joints=joints,key=key,start=os.clock(),duration=duration}
+	poses[c]={form=form,joints=joints,key=key,start=os.clock(),duration=duration}
 end
 local shake=0
-net.OnClientEvent:Connect(function(op,p,key,color)
+net.OnClientEvent:Connect(function(op,p,key,color,form)
 	local cam=workspace.CurrentCamera
 	if op=="Hit" and p and p.Parent and (cam.CFrame.Position-p.Position).Magnitude<100 then
 		burst(p,D.Colors.Gold,key>20 and 32 or 12)
@@ -66,7 +66,7 @@ net.OnClientEvent:Connect(function(op,p,key,color)
 		local root=c and c:FindFirstChild("HumanoidRootPart")
 		if not root or (cam.CFrame.Position-root.Position).Magnitude>150 then return end
 		local durations={T=.8,Strike1=.33,Strike2=.37,Strike3=.56,Kick=.74,Wave=1.5,Dodge=.46}
-		pose(c,key,durations[key])
+		pose(c,key,durations[key],form)
 		if key=="T" or key=="Kick" then
 			burst(root,D.Colors[color],key=="T" and 100 or 44)
 			sound(root,"electronicpingshort.wav",key=="T" and .72 or 1.4)
@@ -103,8 +103,28 @@ Run.PreSimulation:Connect(function()
 				add(left,A(0,0,-1.1*k))
 			elseif key=="Wave" then add(right,A(0,0,(2.6+.32*math.sin(19*t))*math.min(1,k*3)))
 			elseif key=="T" then
-				add(right,A(1.6*k,0,-.65*k))
-				add(left,A(.6*k,0,-1.35*k))
+				local legR=j.RightUpperLeg or j["Right Leg"]
+				local legL=j.LeftUpperLeg or j["Left Leg"]
+				if state.form=="Cyclone" then
+					add(body,A(0,math.pi*2*t*t*(3-2*t),.22*k))
+					add(right,A(0,0,1.52*k))
+					add(left,A(0,0,-1.52*k))
+					add(legR,A(1.35*k,0,.64*k))
+				elseif state.form=="Deluge" then
+					add(body,CFrame.new(0,-.38*k,0)*A(-.28*k,0,0))
+					add(right,A(1.25*k,0,-.77*k))
+					add(left,A(1.25*k,0,.77*k))
+					add(legL,A(.62*k,0,-.28*k))
+					add(legR,A(.62*k,0,.28*k))
+					add(j.LeftLowerLeg,A(-1.1*k,0,0))
+					add(j.RightLowerLeg,A(-1.1*k,0,0))
+				else
+					add(body,A(-.13*k,.48*k,0))
+					add(right,A(1.6*k,0,-.34*k))
+					add(left,A(-.85*k,0,-.42*k))
+					add(legL,A(.23*k,0,-.46*k))
+					add(legR,A(-.23*k,0,.46*k))
+				end
 			else
 				local side=key=="Strike2" and -1 or 1
 				add(body,A(-.18*k,.65*k*side,0))
