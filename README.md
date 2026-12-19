@@ -4,6 +4,18 @@
 
 The launcher includes the entire place. It writes a uniquely named copy to `%LOCALAPPDATA%\ChronoPlay`, opens it and attempts F5 once after the matching Studio window has focus. It does not install software. Delete unused copies when Studio is closed. For manual play or Mac, open [Chrono.rbxlx](Chrono.rbxlx) and press Play.
 
+## Meridian Observatory
+
+![Voltus, Cyclone and Deluge](previews/riders.jpg)
+
+![Observatory with reactor, mission gate, challenger gate, fitting and market](previews/hub.jpg)
+
+These are offline Blender studies of the scripted geometry. Studio adds signage, particles and UI. Lighting, rig proportions and materials differ from these previews.
+
+The armory uses an orbiting preview camera. Drag the preview to rotate a suit, then select a belt to compare stats. In battle, press F or tap Lock on to keep the nearest target in view. A gold outline marks the target. Watch for the enemy's white eye and raised talons before dodging.
+
+See [asset credits](CREDITS.md) for the seven CC0 icons. The armored forms, architecture and machines are native scripted geometry. The launcher does not fetch models or plugins.
+
 ## Your first belt
 
 You spawn beside the gold shop with 500 points. Select a belt to preview it, confirm the purchase, then press **T**. The shop automatically equips your choice. Visit Fitting to change accent colors or swap owned belts.
@@ -40,10 +52,10 @@ Read the white flash on an enemy's visor. Evade just before contact. A strike av
 
 | Location | Objects |
 | --- | --- |
-| ReplicatedStorage/Shared | RiderData, Zones, EnemyStats, Armor ModuleScripts |
+| ReplicatedStorage/Shared | RiderData, Zones, EnemyStats, Armor, StormIcons ModuleScripts |
 | ReplicatedStorage | Chrono RemoteEvent created by Session |
-| ServerScriptService | GameManager, WaveManager, PvPHandler Scripts and Session, Profiles, World, Melee, Belts, Impulse modules |
-| StarterPlayer/StarterPlayerScripts | CustomizationGUI and Motion LocalScripts |
+| ServerScriptService | GameManager, WaveManager, PvPHandler Scripts and Session, Profiles, World, Observatory, BattleArt, Melee, Belts, Impulse modules |
+| StarterPlayer/StarterPlayerScripts | CustomizationGUI, Reactor and Motion LocalScripts |
 | StarterPlayer/StarterCharacterScripts | Health disables passive regeneration |
 | StarterGui | Empty by design. CustomizationGUI mounts a persistent ChronoHUD in PlayerGui |
 | Workspace | Hub, mission hall, challenger court and temporary arena models |
@@ -54,15 +66,15 @@ GameManager owns lifecycle, area transitions, prompt proximity, inventory and in
 
 Keep the upper left for health, level, XP and coins. Reserve the right for objectives and timer, the bottom strip for action buttons and cooldowns. Cyan marks travel and fitting, gold marks purchases and rewards, red marks challenges. Use the central overlay for the live ViewportFrame and inventory. The map is a wall of world-space BillboardGuis and proximity prompts. Preserve the clear center during combat.
 
-The default avatar supplies idle and locomotion. Motion layers procedural joint poses over it. Replace these with owned R15 clips in RiderData.Animations using rbxassetid:// URIs for Strike1, Strike2, Strike3, Kick, Dodge, Wave and T. Match contact frames to Server/Melee.lua. Idle is optional for the preview AnimationController with a Neck joint. Check bundled sound paths and glyphs in Studio and replace unavailable sounds with experience-authorized audio. Armor is a procedural blockout for standard rigs. Test accessories and avatar scaling before launch.
+The default avatar supplies idle and locomotion. Motion layers procedural joint poses over it. Replace these with owned R15 clips in RiderData.Animations using rbxassetid:// URIs for Strike1, Strike2, Strike3, Kick, Dodge, Wave and T. Match contact frames to Server/Melee.lua. Check bundled sound paths and glyphs in Studio and replace unavailable sounds with experience-authorized audio. The showroom uses a static joint layout with a rotating camera. Test accessories and avatar scaling before launch.
 
 ## Verification and release gates
 
-Run `texlua tests/rules.lua` or `lua tests/rules.lua` and `python3 build.py`. The tests use fake services. The builder verifies every embedded script against its source. Neither runs Roblox physics.
+Run `texlua tests/rules.lua`, `texlua tests/world.lua`, `texlua tests/armor.lua`, `texlua tests/interface.lua` and `python3 build.py`. The tests use fake services. The builder verifies every embedded script against its source. Neither runs Roblox physics.
 
 Before public release, verify these in Studio and a private published server.
 
-- Confirm clean Output, correct spawn, camera recovery, preview rig and usable buttons at phone and desktop sizes. Tune touch layout and add touch lock-on if targeting mobile.
+- Confirm clean Output, correct spawn, camera recovery, preview rig and usable buttons at phone and desktop sizes. Verify the touch lock button and camera behavior on a physical phone.
 - Check 30/60/120 FPS and simulated latency for strike contact, dodge distance, movement near corners, camera clipping and stun recovery. Tune Impulse and Melee against recorded playtests.
 - Run two simultaneous zones and two duels. Test death, reset, ties, disconnect during countdown and combat, spectator exit, slot reuse and stale delayed impacts.
 - Test save throttling, failed loads, rapid rejoin, shutdown and duplicate purchase requests. Monitor failed writes. Budget for up to one autosave interval of lost progress on abrupt shutdown.

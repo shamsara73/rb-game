@@ -1,6 +1,7 @@
 -- Server-owned drone rigs. Direct pursuit on clear ground, paths around cover.
 local S=require(script.Parent.Session)
 local Melee=require(script.Parent.Melee)
+local Art=require(script.Parent.BattleArt)
 local stats=require(game.ReplicatedStorage.Shared.EnemyStats)
 local paths=game:GetService("PathfindingService")
 local V=Vector3.new
@@ -14,7 +15,8 @@ local function spawnEnemy(p,a,z,boss,position)
 	root.Size=boss and V(5,5,5) or V(3,3,3)
 	root.Color=boss and Color3.fromRGB(255,45,72) or z.Tint
 	root.Material=Enum.Material.Metal
-	root.Position=position
+	root.CFrame=CFrame.lookAt(position,position+V(0,0,1))
+	root.Transparency=1
 	root.Parent=model
 	local torso=root:Clone()
 	torso.Name="Torso"
@@ -31,8 +33,10 @@ local function spawnEnemy(p,a,z,boss,position)
 	head.Transparency=0
 	head.Name="Head"
 	head.Material=Enum.Material.Neon
-	head.Size=V(root.Size.X,.55,root.Size.Z+.2)
-	head.Position=position+V(0,.6,0)
+	local scale=boss and 1.56 or 1
+	head.Shape=Enum.PartType.Ball
+	head.Size=V(1.32,.91,.52)*scale
+	head.CFrame=root.CFrame*CFrame.new(0,.28*scale,-1.22*scale)
 	head.CanCollide=false
 	head.Massless=true
 	head.Parent=model
@@ -40,6 +44,7 @@ local function spawnEnemy(p,a,z,boss,position)
 	weld.Part0=root
 	weld.Part1=head
 	weld.Parent=root
+	local signal=Art.machine(model,root,head,z.Tint,boss)
 	local h=Instance.new("Humanoid")
 	h.RequiresNeck=false
 	h.HipHeight=.4
@@ -72,11 +77,11 @@ local function spawnEnemy(p,a,z,boss,position)
 				if now>=attack then
 					attack=now+spec.Interval
 					-- Flash before impact. Moving away or interrupting cancels the hit.
-					head.Color=Color3.new(1,1,1)
+					signal(true)
 					local aim=delta.Magnitude>.01 and delta.Unit or root.CFrame.LookVector
 					task.wait(boss and .56 or .36)
 					if not model.Parent or h.Health<=0 or not S.live(p) or r.match~=a then break end
-					head.Color=root.Color
+					signal(false)
 					local offset=r.root.Position-root.Position
 					local block=workspace:Raycast(root.Position,offset,params)
 					if offset.Magnitude<(boss and 9 or 6) and offset:Dot(aim)>0

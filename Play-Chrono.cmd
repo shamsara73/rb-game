@@ -24,155 +24,300 @@ if errorlevel 1 (
 )
 exit /b
 ::PLACE_XML::
-<roblox version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">LobbyFloor</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><Vector3 name="size"><X>132</X><Y>2</Y><Z>132</Z></Vector3><CoordinateFrame name="CFrame"><X>0</X><Y>-1</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame></Properties></Item><Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">ShopSpawn</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><Vector3 name="size"><X>10</X><Y>0.2</Y><Z>10</Z></Vector3><CoordinateFrame name="CFrame"><X>23</X><Y>0.1</Y><Z>13</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><bool name="Neutral">true</bool><bool name="Enabled">true</bool><int name="Duration">0</int><float name="Transparency">1</float></Properties></Item></Item><Item class="ReplicatedStorage" referent="RBX3"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX4"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">Armor</string><ProtectedString name="Source">-- Local-space plating on both preview and live rigs. No collidable cosmetics.
-local D=require(script.Parent.RiderData)
-local V,C=Vector3.new,CFrame.new
+<roblox version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">LobbyFloor</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><Vector3 name="size"><X>132</X><Y>2</Y><Z>132</Z></Vector3><CoordinateFrame name="CFrame"><X>0</X><Y>-1</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame></Properties></Item><Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">ShopSpawn</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><Vector3 name="size"><X>10</X><Y>0.2</Y><Z>10</Z></Vector3><CoordinateFrame name="CFrame"><X>23</X><Y>0.1</Y><Z>13</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><bool name="Neutral">true</bool><bool name="Enabled">true</bool><int name="Duration">0</int><float name="Transparency">1</float></Properties></Item></Item><Item class="ReplicatedStorage" referent="RBX3"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX4"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">Armor</string><ProtectedString name="Source">-- Storm shells. All geometry is defined in joint-local space and shared by the
+-- live avatar and fitting-room mannequin. No mesh IDs or external scripts.
+local Data=require(script.Parent.RiderData)
+local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+local rad=math.rad
 local rgb=Color3.fromRGB
-local metal,light=Enum.Material.Metal,Enum.Material.Neon
-local dark,silver,blue=rgb(27,32,42),rgb(201,222,232),rgb(40,182,255)
-local sea,white=rgb(15,53,125),rgb(235,255,255)
-local function ring(p,tint,radius)
-	local e=Instance.new("ParticleEmitter")
-	e.Texture="rbxasset://textures/particles/smoke_main.dds"
-	e.Size=NumberSequence.new(radius)
-	e.Color=ColorSequence.new(tint)
-	e.Transparency=NumberSequence.new(.79,1)
-	e.Lifetime=NumberRange.new(.35,.65)
-	e.Rate=7
-	e.RotSpeed=NumberRange.new(110,210)
-	e.Speed=NumberRange.new(1,2)
-	e.SpreadAngle=Vector2.new(65,65)
-	e.Parent=p
+local metal,neon,matte=Enum.Material.Metal,Enum.Material.Neon,Enum.Material.SmoothPlastic
+local ink,carbon,gun,alloy,pearl=rgb(8,13,23),rgb(22,29,42),rgb(53,67,85),rgb(159,184,202),rgb(225,242,246)
+local navy,lagoon,electric=rgb(14,50,112),rgb(7,123,127),rgb(38,181,255)
+local function rot(x,y,z) return A(rad(x),rad(y),rad(z)) end
+
+-- Keep the existing body, physics and accessory welds intact. Late-loading
+-- character accessories follow the same reversible visibility rule.
+local function cover(rig,suit)
+	local saved={}
+	local function hide(p)
+		if p:IsDescendantOf(suit) then return end
+		if p:IsA("BasePart") or p:IsA("Decal") or p:IsA("Texture") then
+			if saved[p]==nil then saved[p]=p.Transparency end
+			p.Transparency=1
+		end
+	end
+	for _,p in ipairs(rig:GetDescendants()) do hide(p) end
+	local added=rig.DescendantAdded:Connect(hide)
+	local removed=rig.DescendantRemoving:Connect(function(p)
+		if saved[p]~=nil then p.Transparency=saved[p] saved[p]=nil end
+	end)
+	-- Restore synchronously even when the place uses deferred signals.
+	local function restore()
+		added:Disconnect()
+		removed:Disconnect()
+		for p,value in pairs(saved) do
+			if p.Parent then p.Transparency=value end
+		end
+		saved={}
+	end
+	return restore
 end
-local function arc(p,length,tint,wind)
-	local a,b=Instance.new("Attachment",p),Instance.new("Attachment",p)
-	a.Position=V(-length/2,.35,0)
-	b.Position=V(length/2,-.35,0)
+local undo=setmetatable({},{__mode="k"})
+
+local function wake(base,wind,color)
+	local a,b=Instance.new("Attachment",base),Instance.new("Attachment",base)
+	a.Position=V(-.31,.24,.16)
+	b.Position=V(.31,-.24,.16)
 	local line=Instance.new(wind and "Trail" or "Beam")
 	line.Attachment0=a
 	line.Attachment1=b
-	line.Color=ColorSequence.new(tint)
-	line.LightEmission=1
+	line.Color=ColorSequence.new(pearl,color)
+	line.LightEmission=.9
 	line.FaceCamera=true
 	if wind then
-		line.Lifetime=.22
-		line.Transparency=NumberSequence.new(.35,1)
+		line.Lifetime=.25
+		line.MinLength=.13
+		line.Transparency=NumberSequence.new(.28,1)
+		line.WidthScale=NumberSequence.new(1,0)
 	else
-		line.Width0=.055
-		line.Width1=.015
-		line.CurveSize0=.8
-		line.CurveSize1=.65
-		line.Segments=5
-		game:GetService("TweenService"):Create(line,TweenInfo.new(.09,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1,true),
-			{CurveSize0=-.42,CurveSize1=-.85}):Play()
+		line.Width0=.05
+		line.Width1=.012
+		line.CurveSize0=.86
+		line.CurveSize1=.7
+		line.Segments=4
 	end
-	line.Parent=p
+	line.Parent=base
 end
+
+local function spray(boot,wind,color)
+	local mist=Instance.new("ParticleEmitter")
+	mist.Texture=wind and "rbxasset://textures/particles/smoke_main.dds" or "rbxasset://textures/particles/sparkles_main.dds"
+	mist.Size=NumberSequence.new(wind and .95 or .28,wind and 1.6 or .06)
+	mist.Color=ColorSequence.new(color,pearl)
+	mist.Transparency=NumberSequence.new(wind and .84 or .25,1)
+	mist.Lifetime=NumberRange.new(.3,.52)
+	mist.Rate=8
+	mist.RotSpeed=NumberRange.new(80,190)
+	mist.Speed=NumberRange.new(1,3)
+	mist.SpreadAngle=Vector2.new(75,75)
+	mist.Parent=boot
+end
+
 return function(rig,d)
 	local old=rig:FindFirstChild("Suit")
-	if old then old:Destroy() end
-	if not d or not D.Forms[d.Form] then return end
-	local suit=Instance.new("Model",rig)
+	if old then
+		if undo[old] then undo[old]() undo[old]=nil end
+		old:Destroy()
+	end
+	if not d or not Data.Forms[d.Form] then return end
+	local head=rig:FindFirstChild("Head")
+	local body=rig:FindFirstChild("UpperTorso") or rig:FindFirstChild("Torso")
+	if not head or not body then return end
+	local waist=rig:FindFirstChild("LowerTorso") or body
+	local r6=body.Name=="Torso"
+	local preview=not rig:FindFirstChildOfClass("Humanoid")
+	local suit=Instance.new("Model")
 	suit.Name="Suit"
-	local function plate(base,size,x,y,z,tint,angle,kind,shape)
-		local p=Instance.new("Part")
-		p.Size=size
-		p.Color=tint
-		p.Material=kind or metal
-		p.Reflectance=kind==light and 0 or (d.Form=="Deluge" and .28 or .09)
+	local bolt=d.Form=="Voltus"
+	local wind=d.Form=="Cyclone"
+	local tide=d.Form=="Deluge"
+	local accent=Data.Colors[d.Color] or Data.Colors[d.Form]
+	local shell=bolt and accent or (wind and pearl or navy)
+	local trim=bolt and gun or (wind and lagoon or alloy)
+	local glow=bolt and electric or (wind and accent or Data.Colors.Ice)
+	local scale=math.clamp(body.Size.X/2,.68,1.2)
+	local height=math.clamp(body.Size.Y/(r6 and 2 or 1.5),.8,1.2)
+	local torsoY=r6 and .31 or 0
+	local function piece(joint,name,size,at,tint,shape,finish)
+		local p=Instance.new(shape=="fin" and "WedgePart" or "Part")
+		p.Name=name
 		p.CanCollide=false
-		p.CanQuery=false
 		p.CanTouch=false
+		p.CanQuery=false
 		p.Massless=true
-		if shape then p.Shape=shape end
-		p.CFrame=base.CFrame*C(x,y,z)*CFrame.Angles(0,0,math.rad(angle or 0))
-		p.Parent=suit
-		local weld=Instance.new("WeldConstraint",p)
-		weld.Part0=base
+		p.CastShadow=finish~=neon
+		p.Material=finish or metal
+		p.Color=tint
+		p.Reflectance=p.Material==metal and (tide and .16 or .07) or 0
+		local f=joint==head and math.clamp(head.Size.Y,.88,1.2) or scale
+		local fy=joint==head and f or height
+		local pos=at.Position
+		local offset=C(pos.X*f,pos.Y*fy,pos.Z*f)*at.Rotation
+		p.Size=size*f
+		if shape=="oval" then
+			-- A sphere SpecialMesh follows all three base dimensions independently.
+			local mesh=Instance.new("SpecialMesh",p)
+			mesh.MeshType=Enum.MeshType.Sphere
+		elseif shape=="disc" then
+			p.Shape=Enum.PartType.Cylinder
+		end
+		p.CFrame=joint.CFrame*offset
+		local weld=Instance.new("Weld",p)
+		weld.Part0=joint
 		weld.Part1=p
+		weld.C0=offset
+		p.Parent=suit
 		return p
 	end
-	local head=rig.Head
-	local body=rig:FindFirstChild("UpperTorso") or rig.Torso
-	local waist=rig:FindFirstChild("LowerTorso") or body
-	local volt,wind=d.Form=="Voltus",d.Form=="Cyclone"
-	local base=volt and dark or (wind and white or sea)
-	local main=D.Colors[d.Color]
-	local glow=volt and blue or (wind and main or D.Colors.Ice)
-	local ball=Enum.PartType.Ball
-	local beltY=waist==body and -.73 or 0
-	plate(waist,V(2.16,.36,1.34),0,beltY,0,dark)
-	plate(waist,V(.72,.46,.23),0,beltY,-.73,silver)
-	plate(waist,V(.4,.4,.16),0,beltY,-.87,main,volt and 45 or 0,light,not volt and ball or nil)
-	plate(body,V(2.13,1.36,1.27),0,0,0,base)
-	plate(head,V(1.56,1.49,1.54),0,0,0,base,0,metal,wind and ball or nil)
-	plate(head,V(1.45,.57,.18),0,.02,-.75,dark)
-	for _,sign in ipairs({-1,1}) do
-		local side=sign==1 and "Right" or "Left"
-		local arm=rig:FindFirstChild(side.."UpperArm") or rig:FindFirstChild(side.." Arm")
-		local fore=rig:FindFirstChild(side.."LowerArm") or arm
-		local leg=rig:FindFirstChild(side.."LowerLeg") or rig:FindFirstChild(side.." Leg")
-		if arm then
-			plate(arm,V(1.1,volt and .54 or .79,1.15),0,.26,0,volt and main or silver,sign*-15)
-			local cuff=plate(fore,V(1.03,.6,1.06),0,fore==arm and -.45 or 0,0,base)
-			plate(fore,V(1.08,.14,1.1),0,fore==arm and -.56 or -.15,0,main,wind and 12 or 0,light)
-			if volt or wind then arc(cuff,1.1,glow,wind) end
-		end
-		if leg then
-			local boot=plate(leg,V(1.04,.86,1.08),0,-.12,0,base)
-			plate(leg,V(1.06,.14,1.12),0,.23,0,main,sign*8,light)
-			if not volt then ring(boot,glow,wind and 1.7 or 1.15) end
-			if wind then arc(boot,.75,blue,true) end
-		end
-		if volt then
-			plate(head,V(.1,.89,.12),sign*.55,.9,0,main,-sign*16,light)
-			plate(head,V(.72,.15,.12),sign*.33,.06,-.88,main,sign*24,light)
-			plate(head,V(.38,.09,.1),sign*.39,-.04,-.89,blue,-sign*37,light)
-			plate(body,V(.83,.32,.12),sign*.66,.29,-.69,main,sign*28)
-			if arm then
-				plate(arm,V(.22,.92,.45),sign*.27,.65,0,main,-sign*36)
-				plate(arm,V(.14,.56,.32),sign*.42,.55,-.3,blue,-sign*53,light)
-			end
-		elseif wind then
-			for i=1,3 do plate(head,V(.36,.06,.2),sign*.66,.1-i*.1,-.51,main,sign*22) end
-			local scarf=plate(body,V(.48,2.05,.15),sign*.64,-.35,1.03,main,sign*32,Enum.Material.Glass)
-			scarf.Transparency=.46
-		else
-			for i=1,3 do
-				plate(head,V(.15,.07,.48),sign*.79,.23-i*.15,0,silver,12)
-				plate(body,V(.83,.27,.22),sign*.68,.7-i*.34,-.68,silver,sign*13)
-				if arm then plate(arm,V(1.18,.24,1.21),0,.79-i*.22,0,i==1 and silver or sea,sign*-14) end
-			end
-			plate(head,V(.15,1.19,1.5),sign*.76,0,0,silver)
-		end
+	local function oval(j,name,x,y,z,w,h,depth,color,angle,finish)
+		return piece(j,name,V(w,h,depth),C(x,y,z)*rot(0,0,angle or 0),color,"oval",finish)
 	end
-	if volt then
-		local brow=plate(head,V(.15,.17,.12),0,.07,-.9,blue,45,light)
-		arc(brow,1.28,blue,false)
-		plate(body,V(.22,.72,.13),0,.27,-.81,blue,-34,light)
-		plate(body,V(.52,.15,.14),0,0,-.82,blue,8,light)
-		plate(body,V(.2,.75,.13),0,-.28,-.81,blue,-34,light)
-	elseif wind then
-		-- Segmented spiral visor and curved chest bands.
-		for i=1,14 do
-			local t=i*.52
-			local r=.045+i*.018
-			plate(head,V(.065,r*.62,.08),math.cos(t)*r,math.sin(t)*r,-.89,main,math.deg(t),light)
-		end
-		for i=-3,3 do
-			plate(body,V(.36,.24,.1),i*.29,math.sin(i*.65)*.3,-.7,main,math.cos(i*.65)*34,light)
-		end
-		plate(body,V(2.19,.22,1.36),0,-.29,0,dark,11)
+	-- X is the narrow edge of a native wedge. Turn it toward the viewer,
+	-- then sweep around the face plane to produce mirrored tapered blades.
+	local function blade(j,name,s,x,y,z,w,h,depth,tint,angle,finish)
+		return piece(j,name,V(depth,h,w),C(s*x,y,z)*rot(0,0,s*angle)*rot(0,90*s,0),tint,"fin",finish)
+	end
+	local function lens(j,name,x,y,z,r,color,finish)
+		return piece(j,name,V(.09,r,r),C(x,y,z)*rot(0,90,0),color,"disc",finish)
+	end
+	local function chest(name,y,w,h,depth,color)
+		return oval(body,name,0,y+torsoY,0,w,h,depth,color)
+	end
+
+	-- Flexible pressure suit under a tapered breastplate, collar and spine.
+	chest("Core lining",-.08,1.84,1.88,1.03,carbon)
+	chest("Clavicle",.31,2.11,1.07,1.17,trim)
+	chest("Cuirass",.2,2.04,1.12,1.31,bolt and gun or shell)
+	chest("Seal",.69,1.12,.42,1.05,ink)
+	for i=1,2 do
+		oval(body,"Abdominal lamella",0,torsoY-.16-.18*i,-.31,1.42-i*.09,.38,.47,i==1 and gun or carbon)
+	end
+	oval(body,"Spinal pack",0,torsoY+.07,.52,1.25,1.31,.43,carbon)
+	lens(body,"Rear turbine",0,torsoY+.24,.74,.57,trim)
+	lens(body,"Rear aperture",0,torsoY+.24,.8,.39,ink)
+	lens(body,"Rear lamp",0,torsoY+.24,.85,.27,glow,neon)
+
+	-- The belt has a mechanical bezel, black recess and distinct ignition key.
+	local by=waist==body and (r6 and -.53 or -.78) or .06
+	oval(waist,"Hip guard",0,by-.2,0,1.71,.81,1.03,carbon)
+	piece(waist,"Driver band",V(1.87,.31,1.14),C(0,by,0),ink)
+	lens(waist,"Clutch",0,by,-.59,.65,alloy)
+	lens(waist,"Driver",0,by,-.66,.53,ink)
+	lens(waist,"Charge",0,by,-.72,.39,accent,neon)
+	if bolt then
+		piece(waist,"Key",V(.095,.31,.06),C(0,by,-.79)*rot(0,0,-30),ink)
 	else
-		for i=-4,4 do
-			plate(head,V(.072,.53-.08*(i%3),.1),i*.15,.03,-.9,glow,-7,light)
-		end
-		plate(body,V(.5,.5,.14),0,.1,-.85,main,45,light)
-		plate(body,V(.68,.62,.22),0,-.11,-.86,glow,0,light,ball)
-		for i=1,6 do
-			plate(body,V(.085,.13,.06),i*.29-1,.46-(i%3)*.38,-.82,glow,0,Enum.Material.Glass,ball)
+		lens(waist,"Iris",0,by,-.77,.23,trim)
+		lens(waist,"Pilot",0,by,-.82,.12,pearl,neon)
+	end
+
+	-- Continuous dome, inset dark face, separate respirator and ear couplings.
+	oval(head,"Crown",0,.08,.025,1.42,1.49,1.43,shell)
+	oval(head,"Visor gasket",0,.015,-.24,1.47,1.12,1.16,ink,0,matte)
+	oval(head,"Mandible",0,-.37,-.38,.89,.64,.72,gun)
+	oval(head,"Mouth vent",0,-.38,-.67,.52,.33,.24,ink)
+	for i=0,2 do
+		piece(head,"Respirator",V(.38-i*.055,.038,.055),C(0,-.29-.085*i,-.782),i==0 and glow or alloy)
+	end
+	for _,s in ipairs({-1,1}) do
+		piece(head,"Comm unit",V(.17,.52,.52),C(.69*s,-.08,.04),trim,"disc")
+		piece(head,"Comm lamp",V(.06,.29,.29),C(.79*s,-.08,.04),glow,"disc",neon)
+		blade(head,"Cheek",s,.41,-.32,-.596,.54,.25,.15,shell,54)
+		blade(head,"Temple",s,.48,.34,-.55,.63,.22,.17,shell,21)
+		blade(waist,"Belt catch",s,.55,by,-.59,.5,.22,.12,trim,0)
+		blade(body,"Back vane",s,.66,torsoY+.21,.55,.76,.27,.21,shell,27)
+		oval(body,"Pectoral",s*.49,torsoY+.24,-.43,1.12,.71,.56,shell,s*19)
+		blade(body,"Chest sweep",s,.54,torsoY+.12,-.68,.89,.2,.085,trim,21)
+		blade(body,"Chest light",s,.55,torsoY+.08,-.733,.72,.065,.045,glow,21,neon)
+		if bolt then
+			blade(head,"Storm horn",s,.48,.75,-.36,1.12,.21,.16,shell,-120)
+			blade(head,"Rod conductor",s,.41,.63,-.46,.74,.07,.06,glow,-120,neon)
+			blade(head,"Lightning eye",s,.34,.07,-.785,.61,.28,.1,accent,22,neon)
+			blade(head,"Fork",s,.37,-.018,-.823,.42,.11,.065,glow,-12,neon)
+		elseif wind then
+			blade(head,"Vent",s,.62,.09,-.48,.52,.16,.11,lagoon,27)
+			oval(head,"Cyclone lens",s*.32,.078,-.681,.78,.29,.24,accent,s*21,neon)
+			blade(head,"Slipstream",s,.24,.57,.04,.76,.31,.19,pearl,62)
+		else
+			for i=0,2 do
+				blade(head,"Gill",s,.61,-.14-i*.1,-.35,.35,.09,.09,alloy,37)
+				piece(head,"Rain slit",V(.064,.47-i*.073,.067),C(s*(.12+.145*i),.049,-.82+i*.038)*rot(0,-s*12,-s*12),glow,nil,neon)
+			end
+			blade(head,"Brow",s,.29,.33,-.72,.72,.15,.14,alloy,10)
 		end
 	end
+	if bolt then
+		-- Two opposed triangular strokes share a blue conductive core.
+		blade(body,"Thunder crest",1,.03,torsoY+.34,-.8,.59,.28,.1,glow,-127,neon)
+		blade(body,"Thunder crest",-1,.03,torsoY-.07,-.8,.59,.28,.1,glow,53,neon)
+		blade(head,"Forehead",1,0,.42,-.684,.44,.17,.09,gun,90)
+	elseif wind then
+		lens(head,"Hurricane iris",0,.073,-.83,.38,lagoon)
+		lens(head,"Eye wall",0,.073,-.886,.28,accent,neon)
+		lens(head,"Eye",0,.073,-.936,.15,ink)
+		lens(body,"Cyclone",0,torsoY+.19,-.74,.46,lagoon)
+		for i=0,2 do
+			local t=rot(0,0,i*120)
+			piece(body,"Vortex blade",V(.06,.12,.27),C(0,torsoY+.19,-.81)*t*C(0,.112,0)*rot(0,90,0),accent,"fin",neon)
+		end
+		-- Pair of tapering tails sweep to one side behind the left shoulder.
+		chest("Scarf",.641,1.31,.37,1.24,lagoon)
+		for i=1,2 do
+			local tail=piece(body,"Chiffon",V(.12,.49,2.6-i*.35),C(-.93,torsoY+.65-.3*i,1.23)*rot(16*i,-46,0),accent,"fin",matte)
+			tail.Transparency=.33
+		end
+	else
+		oval(body,"Pearl setting",0,torsoY+.14,-.69,.65,.83,.31,alloy)
+		piece(body,"Drop apex",V(.32,.32,.07),C(0,torsoY+.28,-.875)*rot(0,0,45),glow,nil,neon)
+		oval(body,"Drop",0,torsoY+.08,-.85,.45,.46,.22,glow,0,neon)
+		oval(body,"Caustic",-.1,torsoY+.12,-.96,.077,.13,.036,pearl,-27,neon)
+	end
+
+	-- Split the limb plates at the actual elbows, knees and ankles. Legacy
+	-- one-piece limbs and short mannequins use the same local offsets.
+	for _,s in ipairs({-1,1}) do
+		local side=s&gt;0 and "Right" or "Left"
+		local function get(suffix) return rig:FindFirstChild(side..suffix) end
+		local arm=get("UpperArm") or get(" Arm")
+		local fore=get("LowerArm") or arm
+		local hand=get("Hand") or fore
+		local shin=get("LowerLeg") or get(" Leg")
+		local thigh=get("UpperLeg") or shin
+		local foot=get("Foot") or shin
+		if arm then
+			local ay=arm==fore and .48 or 0
+			local fy=arm==fore and -.436 or 0
+			local hy=hand==fore and fy-.49 or 0
+			oval(arm,"Bicep",0,ay,0,.87,1.4,.88,carbon)
+			local bulk=tide and 1.38 or (bolt and 1.19 or 1.08)
+			oval(arm,"Pauldron",s*.045,ay+.29,0,bulk,.91,1.15,shell,-s*18)
+			blade(arm,"Pauldron rim",s,.1,ay+.28,-.5,.89,.19,.13,trim,-20)
+			if bolt then
+				blade(arm,"Storm lance",s,.42,ay+.76,0,1.21,.38,.41,shell,-132)
+				blade(arm,"Conductor",s,.59,ay+.58,-.12,.8,.15,.18,glow,-146,neon)
+			elseif tide then
+				oval(arm,"Breaker",s*.066,ay+.51,.02,1.31,.58,1.2,alloy,-s*16)
+				oval(arm,"Tide edge",s*.06,ay+.08,0,1.23,.4,1.09,accent,-s*20)
+			else
+				blade(arm,"Wing",s,.28,ay+.5,0,1.06,.32,.58,accent,-151)
+			end
+			local cuff=oval(fore,"Vambrace",0,fy,0,tide and 1.04 or .88,1.32,.96,shell)
+			oval(fore,"Wrist seal",0,fy-.29,0,.87,.28,.92,trim)
+			blade(fore,"Grille",s,.065,fy,-.442,.61,.16,.09,glow,56,neon)
+			oval(hand,"Gauntlet",0,hy,-.037,.79,.686,.88,carbon)
+			oval(hand,"Knuckles",0,hy,-.348,.673,.39,.37,trim)
+			if not preview and not tide then wake(cuff,wind,glow) end
+		end
+		if shin then
+			local ty=thigh==shin and .48 or 0
+			local sy=thigh==shin and -.4 or 0
+			local fy=foot==shin and sy-.44 or 0
+			oval(thigh,"Thigh",0,ty,0,.95,1.52,.98,carbon)
+			oval(thigh,"Tasset",s*.32,ty+.15,0,.46,.88,.92,trim,s*6)
+			oval(shin,"Greave",0,sy,0,.94,1.46,1,shell)
+			oval(shin,"Knee",0,sy+.37,-.34,.79,.68,.51,trim)
+			blade(shin,"Knee slash",s,0,sy+.365,-.603,.52,.11,.072,glow,18,neon)
+			local boot=oval(foot,"Sabatons",0,fy,-.126,.98,.66,1.42,carbon)
+			oval(foot,"Toe cap",0,fy+.071,-.445,.92,.414,.79,shell)
+			if not preview and not bolt then spray(boot,wind,glow) end
+		end
+	end
+	undo[suit]=cover(rig,suit)
+	suit.Destroying:Connect(function()
+		local restore=undo[suit]
+		if restore then restore() undo[suit]=nil end
+	end)
+	suit.Parent=rig
 end
 </ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">EnemyStats</string><ProtectedString name="Source">-- Base attributes before zone scaling.
 return {
@@ -195,13 +340,249 @@ return {
 	Cooldowns={Strike=.38,Kick=10,Dodge=2,T=15},
 	KickPower=3,Combo={1,1.15,1.6},Animations={},
 }
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Zones</string><ProtectedString name="Source">-- Each count is a wave. A single Warden follows the last count.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">StormIcons</string><ProtectedString name="Source">-- Pinhead Map Icons by Quincy Morgan, CC0 1.0. See CREDITS.md.
+-- Static 24-unit masks, packed as x, y, width, height. Rectangles in each
+-- mask do not overlap. No remote requests, content IDs or per-frame rebuilds.
+local masks={
+	-- bolt
+	Voltus={
+		9,0,4,13,  13,0,3,4,  16,0,1,2,  8,4,1,9,  13,4,2,2,  13,6,1,2,
+		7,8,1,5,  13,10,3,3,  16,10,1,1,  11,13,3,3,  14,13,1,1,  10,15,1,5,
+		11,16,1,3,  12,16,1,1,  9,19,1,3,  8,22,1,1,
+	},
+	-- tornado
+	Cyclone={
+		5,0,17,3,  6,6,14,2,  7,8,12,1,  7,11,10,3,  6,16,7,3,  13,17,1,1,
+		5,21,4,3,
+	},
+	-- droplet-with-shine
+	Deluge={
+		11,1,2,23,  10,4,1,16,  13,4,1,20,  9,6,1,12,  14,6,1,18,  8,7,1,5,
+		15,7,1,16,  7,9,1,4,  16,9,1,14,  6,10,1,6,  17,10,1,12,  5,11,1,10,
+		18,11,1,10,  4,13,1,6,  19,13,1,6,  6,17,1,5,  7,19,1,4,  8,20,1,3,
+		9,21,2,3,
+	},
+	-- shopping-bag-with-tag
+	Shop={
+		8,0,8,2,  7,1,1,4,  16,1,1,4,  6,2,1,8,  17,2,1,20,  1,6,5,7,
+		7,6,10,3,  18,6,3,15,  21,6,2,7,  0,7,1,2,  23,7,1,2,  11,9,6,1,
+		8,10,2,2,  12,10,5,1,  13,11,4,1,  14,12,3,1,  2,13,5,4,  15,13,2,1,
+		21,13,1,4,  7,14,1,8,  16,14,1,1,  8,15,1,7,  9,16,1,6,  3,17,4,4,
+		10,17,1,5,  16,17,1,5,  11,18,1,4,  15,18,1,4,  12,19,1,3,  14,19,1,3,
+		13,20,1,2,  4,21,3,1,  18,21,2,1,
+	},
+	-- wrench
+	Customize={
+		14,2,1,11,  15,2,2,2,  17,2,1,1,  12,3,2,11,  15,4,1,1,  11,5,1,11,
+		21,6,1,4,  20,7,1,5,  15,8,2,5,  19,8,1,4,  17,9,2,4,  10,10,1,7,
+		9,11,1,7,  8,12,1,7,  7,13,1,7,  6,14,1,7,  12,14,1,1,  5,15,1,7,
+		4,16,1,6,  3,17,1,5,  2,18,1,4,
+	},
+	-- compass-rose
+	Map={
+		11,1,2,22,  10,4,1,16,  13,4,1,16,  5,5,2,2,  17,5,2,2,  7,6,1,2,
+		16,6,1,2,  6,7,1,1,  17,7,1,1,  9,8,1,8,  14,8,1,8,  8,9,1,6,
+		15,9,1,6,  4,10,4,4,  16,10,4,4,  1,11,3,2,  20,11,3,2,  6,16,2,2,
+		16,16,2,2,  5,17,1,2,  18,17,1,2,  6,18,1,1,  17,18,1,1,
+	},
+	-- badge-shield-with-star
+	Court={
+		5,0,1,21,  11,0,2,6,  18,0,1,21,  4,1,1,19,  6,1,1,9,  10,1,1,8,
+		13,1,1,8,  17,1,1,9,  19,1,1,19,  3,2,1,18,  7,2,3,8,  14,2,3,8,
+		20,2,1,18,  2,3,1,4,  21,3,1,4,  1,4,1,1,  22,4,1,2,  6,11,2,10,
+		16,11,2,10,  2,12,1,7,  8,12,1,4,  15,12,1,4,  21,12,1,7,  1,14,1,3,
+		22,14,1,3,  11,15,2,9,  10,16,1,7,  13,16,1,7,  8,17,2,5,  14,17,2,5,
+		7,21,1,1,  16,21,1,1,  9,22,1,1,  14,22,1,1,
+	},
+}
+
+local Icons={}
+function Icons.draw(parent,key,tint)
+	local data=masks[key]
+	if not data then return nil end
+	local icon=Instance.new("Frame")
+	icon.Name=key.."Glyph"
+	icon.Size=UDim2.fromScale(1,1)
+	icon.BackgroundTransparency=1
+	icon.BorderSizePixel=0
+	icon.ZIndex=parent:IsA("GuiObject") and parent.ZIndex or 1
+	for i=1,#data,4 do
+		local rect=Instance.new("Frame")
+		rect.Name="Ink"
+		rect.BackgroundColor3=tint or Color3.new(1,1,1)
+		rect.BorderSizePixel=0
+		rect.Position=UDim2.fromScale(data[i]/24,data[i+1]/24)
+		rect.Size=UDim2.fromScale(data[i+2]/24,data[i+3]/24)
+		rect.ZIndex=icon.ZIndex
+		rect.Parent=icon
+	end
+	icon.Parent=parent
+	return icon
+end
+return Icons
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">Zones</string><ProtectedString name="Source">-- Each count is a wave. A single Warden follows the last count.
 return {
 	["City Ruins"]={Rank=1,Level=1,Coins=75,XP=60,Waves={2,3},Tint=Color3.fromRGB(90,168,255)},
 	["Desert Wasteland"]={Rank=2,Level=3,Coins=125,XP=100,Waves={3,4},Tint=Color3.fromRGB(255,164,70)},
 	["Cyber Forest"]={Rank=3,Level=6,Coins=200,XP=150,Waves={3,4,5},Tint=Color3.fromRGB(42,255,162)},
 }
-</ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX9"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Belts</string><ProtectedString name="Source">-- No yielding between the balance check and the completed purchase.
+</ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX10"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">BattleArt</string><ProtectedString name="Source">-- Native geometry. Only arena boundaries and actor hitboxes participate in physics.
+local Art={}
+local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+local rgb=Color3.fromRGB
+local metal,neon=Enum.Material.Metal,Enum.Material.Neon
+local cylinder,ball=Enum.PartType.Cylinder,Enum.PartType.Ball
+local carbon,navy,steel,ivory=rgb(13,20,30),rgb(36,51,70),rgb(82,104,122),rgb(205,216,216)
+local amber,cyan,red=rgb(255,170,64),rgb(66,220,249),rgb(255,65,78)
+local quarter=math.pi/2
+local flat=A(0,0,quarter)
+local function piece(parent,name,cf,size,color,material,shape,moving)
+	local p=Instance.new(shape=="wedge" and "WedgePart" or "Part")
+	p.Name=name
+	if shape and shape~="wedge" then p.Shape=shape end
+	p.Anchored=not moving
+	p.Massless=moving or false
+	p.CanCollide=false
+	p.CanQuery=false
+	p.CanTouch=false
+	p.CastShadow=material~=neon and size.Y&gt;1
+	p.Material=material or metal
+	p.Color=color
+	p.Size=size
+	p.CFrame=cf
+	p.Parent=parent
+	return p
+end
+
+local schemes={
+	["City Ruins"]={rgb(88,156,255),rgb(38,47,65)},
+	["Desert Wasteland"]={amber,rgb(98,65,50)},
+	["Cyber Forest"]={rgb(43,235,178),rgb(22,65,67)},
+}
+function Art.arena(model,origin,zone)
+	local scheme=schemes[zone]
+	local accent=scheme and scheme[1] or amber
+	local surface=scheme and scheme[2] or navy
+	local center=C(origin)
+	local function make(name,cf,size,color,mat,shape)
+		return piece(model,name,cf,size,color,mat,shape)
+	end
+	-- A stepped circular deck. Thin nonphysical skins stay below the feet.
+	local function disk(diameter,y,color,mat)
+		make("Inlay",center*C(0,y,0)*flat,V(.05,diameter,diameter),color,mat,cylinder)
+	end
+	disk(108,0,steel)
+	disk(107,.006,surface)
+	disk(63,.012,accent,neon)
+	disk(62.55,.018,navy)
+	disk(17,.024,steel)
+	disk(16.35,.03,carbon)
+	-- Central compass, aligned to starting directions in both modes.
+	for i=0,3 do
+		local axis=center*A(0,i*quarter,0)
+		local color=zone and accent or (i==1 and red or (i==3 and cyan or amber))
+		make("Bearing",axis*C(0,.062,5)*A(0,math.pi/4,0),V(2.6,.05,2.6),color,neon)
+		make("Rail",axis*C(0,.043,42),V(.24,.05,19),steel)
+		for j=-1,1 do
+			local tick=axis*A(0,j*.097,0)
+			make("Mark",tick*C(0,.052,34),V(.55,.05,j==0 and 4 or 1.8),color,neon)
+		end
+		-- The wall-facing local axis points out of the arena. Scenery occupies
+		-- a thin perimeter and leaves the entire combat circle unobstructed.
+		for j=-1,1 do
+			local bay=axis*C(j*40,0,63)
+			local height=13+((i*3+j+2)%5)*4
+			if zone=="City Ruins" then
+				make("Broken tower",bay*C(0,height/2,0),V(17,height,3),steel,Enum.Material.Concrete)
+				make("Fracture",bay*C(0,height+2,0)*A(0,quarter,0),V(3,4,17),steel,Enum.Material.Concrete,"wedge")
+				make("Black glass",bay*C(0,height*.5,-1.58),V(12,height*.88,.25),carbon)
+				make("Power riser",bay*C(-5,height*.5,-1.8),V(.26,height*.81,.15),accent,neon)
+				for n=1,3 do
+					make("Office",bay*C(1,height*(.19+n*.16),-1.82),V(7,.45,.13),n==2 and amber or steel,neon)
+				end
+			elseif zone=="Desert Wasteland" then
+				local sand=Enum.Material.Sandstone
+				make("Mesa",bay*C(0,height*.33,.4)*A(0,quarter,0),V(4,height*.66,34),rgb(160,92,55),sand,"wedge")
+				make("Stratum",bay*C(0,2,-1.5),V(38,4,3),rgb(221,151,85),sand)
+				make("Sun vane",bay*C(-8,height*.52,-1.4)*A(0,0,-.22),V(2,height,1.2),carbon)
+				make("Solar cell",bay*C(-8,height*.52,-2.1)*A(0,0,-.22),V(.65,height*.89,.3),accent,neon)
+				make("Beacon",bay*C(5,height*.82,-1.6)*A(0,0,.7854),V(3,3,1),amber,neon)
+			elseif zone=="Cyber Forest" then
+				local trunk=bay*C(0,0,-.4)
+				make("Spine",trunk*C(0,height*.5,0),V(2,height,2),steel)
+				make("Sap",trunk*C(0,height*.5,-1.2),V(.48,height,.4),accent,neon)
+				for k=1,3 do
+					local width=19-k*3
+					local layer=trunk*C(0,height-9+k*3,0)*A(0,0,k*.14-.26)
+					make("Frond",layer,V(width,3,4),surface,metal,ball)
+					make("Nerve",layer*C(0,-.68,-1.76),V(width*.66,.15,.22),accent,neon)
+				end
+			else
+				local arch=bay*C(0,0,-1)
+				make("Bastion",arch*C(0,13,0),V(10,26,3),navy)
+				make("Standard",arch*C(0,17,-1.6),V(7,17,.25),carbon)
+				make("Ornament",arch*C(0,17,-1.85)*A(0,0,.7854),V(4,4,.2),color,neon)
+				make("Crest",arch*C(0,17,-2)*A(0,0,.7854),V(3,3,.2),carbon)
+				make("Crown",arch*C(0,26,0),V(13,.48,4),amber,neon)
+			end
+		end
+	end
+end
+
+-- Opponents hover on paired engine pods. Their actual collider is still the
+-- original invisible server-owned root. All shapes follow it rigidly.
+function Art.machine(model,root,head,tint,boss)
+	local k=boss and 1.56 or 1
+	local accent=boss and red or tint
+	local shell=boss and steel or ivory
+	local function mount(name,size,x,y,z,color,angle,shape,mat,hinged)
+		local offset=C(x*k,y*k,z*k)*(angle or C())
+		local p=piece(model,name,root.CFrame*offset,size*k,color,mat,shape,true)
+		local joint=Instance.new(hinged and "Motor6D" or "WeldConstraint")
+		if hinged then joint.C0=offset end
+		joint.Part0=root
+		joint.Part1=p
+		joint.Parent=p
+		return joint,p
+	end
+	mount("Housing",V(2.55,2.15,2.45),0,.12,0,navy,nil,ball)
+	mount("Eye socket",V(.56,1.76,1.76),0,.28,-.94,carbon,A(0,quarter,0),cylinder)
+	mount("Brow",V(1.9,.38,1.26),0,1,-.56,shell,A(.14,0,0),"wedge")
+	mount("Exhaust",V(.38,1.23,1.23),0,-.95,0,steel,flat,cylinder)
+	mount("Downwash",V(.3,.94,.94),0,-1.13,0,accent,flat,cylinder,neon)
+	local blades={}
+	for _,s in ipairs({-1,1}) do
+		mount("Flank",V(.64,1.77,1.94),s*1.03,.16,.03,shell,A(.32,0,-s*.2),"wedge")
+		mount("Engine",V(1.85,.87,.9),s*1.39,-.34,.08,carbon,A(0,quarter,0),cylinder)
+		mount("Nozzle",V(.18,.63,.63),s*1.39,-.34,1.04,accent,A(0,quarter,0),cylinder,neon)
+		mount("Skid",V(.35,.24,1.44),s*.73,-.54,-.77,steel,A(-.33,0,0))
+		local joint=mount("Talon",V(.26,1.35,.83),s*1.48,.36,-.7,accent,A(.3,0,-s*.3),"wedge",neon,true)
+		table.insert(blades,{joint=joint,rest=joint.C0,side=s})
+		if boss then
+			mount("Horn",V(.5,1.63,.67),s*.87,1.38,.14,ivory,A(.19,0,-s*.48),"wedge")
+			mount("Mantle",V(.65,2.28,1.7),s*1.74,.45,.35,steel,A(.33,0,-s*.46),"wedge")
+			mount("Warning stripe",V(.22,.61,.23),s*.48,1.04,-.75,amber,A(0,0,-s*.44),nil,neon)
+		end
+	end
+	local flare=Instance.new("PointLight")
+	flare.Color=accent
+	flare.Range=boss and 11 or 7
+	flare.Brightness=.46
+	flare.Parent=head
+	local tween=game:GetService("TweenService")
+	-- The eye blooms white and both talons draw back before the melee check.
+	return function(winding)
+		head.Color=winding and Color3.new(1,1,1) or accent
+		flare.Brightness=winding and 3 or .46
+		local duration=winding and (boss and .48 or .29) or .11
+		for _,blade in ipairs(blades) do
+			local target=winding and blade.rest*A(-.82,0,-blade.side*.83) or blade.rest
+			tween:Create(blade.joint,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{C0=target}):Play()
+		end
+	end
+end
+return Art
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Belts</string><ProtectedString name="Source">-- No yielding between the balance check and the completed purchase.
 local B={}
 function B.migrate(d)
 	if not d.BeltGrant then
@@ -230,7 +611,7 @@ function B.ready(d,catalog)
 	return d.Owned[d.Belt]==true and d.Belt==d.Form and catalog.Items[d.Belt]~=nil
 end
 return B
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX11"><Properties><string name="Name">GameManager</string><ProtectedString name="Source">-- Central authority for character lifecycle, travel, inventory and combat.
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX13"><Properties><string name="Name">GameManager</string><ProtectedString name="Source">-- Central authority for character lifecycle, travel, inventory and combat.
 local impulse=require(script.Parent.Impulse)
 local S=require(script.Parent.Session)
 local Melee=require(script.Parent.Melee)
@@ -433,7 +814,7 @@ while task.wait(.25) do
 	end
 	W.Board.Text=table.concat(lines,"\n")
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Impulse</string><ProtectedString name="Source">-- Horizontal constraint preserves gravity and collision response. Supersede an
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Impulse</string><ProtectedString name="Source">-- Horizontal constraint preserves gravity and collision response. Supersede an
 -- existing lunge on stagger, then release control to normal Humanoid movement.
 return function(root,velocity,duration)
 	local old=root:FindFirstChild("ChronoDrive")
@@ -452,7 +833,7 @@ return function(root,velocity,duration)
 	drive.Parent=attachment
 	game:GetService("Debris"):AddItem(attachment,duration)
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Melee</string><ProtectedString name="Source">-- Commit attacks before impact. Only a live attacker in the original match can connect.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">Melee</string><ProtectedString name="Source">-- Commit attacks before impact. Only a live attacker in the original match can connect.
 local impulse=require(script.Parent.Impulse)
 local S=require(script.Parent.Session)
 local D=S.Data
@@ -531,7 +912,273 @@ function M.attack(p,r,key,now)
 	end)
 end
 return M
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Profiles</string><ProtectedString name="Source">-- One renewable lease per user. Studio never writes production keys.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Observatory</string><ProtectedString name="Source">-- Meridian Observatory. Solid collision and game logic live in World.
+-- All dressing is anchored, non-queryable and built once per server.
+local V,C,R=Vector3.new,CFrame.new,CFrame.Angles
+local rgb,pi=Color3.fromRGB,math.pi
+local metal,neon,satin=Enum.Material.Metal,Enum.Material.Neon,Enum.Material.SmoothPlastic
+local dark,steel,ceramic=rgb(14,23,39),rgb(59,79,102),rgb(203,214,220)
+local cyan,amber,white=rgb(75,220,252),rgb(255,171,60),rgb(228,249,255)
+local function lighting()
+	local l=game:GetService("Lighting")
+	l.ClockTime=17.85
+	l.Brightness=2.35
+	l.Ambient=rgb(81,92,120)
+	l.OutdoorAmbient=rgb(114,130,154)
+	l.ColorShift_Top=rgb(255,226,202)
+	l.EnvironmentDiffuseScale=.45
+	l.EnvironmentSpecularScale=.85
+	l.GlobalShadows=true
+	local haze=Instance.new("Atmosphere",l)
+	haze.Color=rgb(172,200,230)
+	haze.Decay=rgb(113,103,151)
+	haze.Density=.35
+	haze.Haze=1.55
+	haze.Glare=.18
+	local bloom=Instance.new("BloomEffect",l)
+	bloom.Intensity=.29
+	bloom.Threshold=1.16
+	bloom.Size=23
+	local film=Instance.new("ColorCorrectionEffect",l)
+	film.Contrast=.06
+	film.Saturation=.04
+end
+local function surface(p,w,h)
+	local gui=Instance.new("SurfaceGui",p)
+	gui.Face=Enum.NormalId.Back
+	gui.CanvasSize=Vector2.new(w,h)
+	gui.LightInfluence=0
+	gui.MaxDistance=125
+	return gui
+end
+local function text(gui,caption,tint,x,y,w,h,font)
+	local line=Instance.new("TextLabel")
+	line.Size=UDim2.fromScale(w,h)
+	line.Position=UDim2.fromScale(x,y)
+	line.BackgroundTransparency=1
+	line.TextColor3=tint
+	line.Font=font or Enum.Font.GothamBold
+	line.TextScaled=true
+	line.Text=caption
+	line.Parent=gui
+	return line
+end
+local function lamp(p,color,distance)
+	local light=Instance.new("PointLight",p)
+	light.Color=color
+	light.Range=distance
+	light.Brightness=1.25
+	light.Shadows=false
+end
+local copy={
+	Shop={"BELT MARKET","02    /    500 POINTS EACH"},
+	Customize={"ARMORY","01    /    FITTING + COLOR"},
+	Map={"MISSIONS","03    /    ZONE SELECTION"},
+	Court={"DUEL COURT","04    /    ONE ON ONE"},
+}
+return function(W,shells,columns,zones)
+	lighting()
+	local icons
+	local module=game.ReplicatedStorage.Shared:FindFirstChild("StormIcons")
+	if module then
+		local ok,result=pcall(require,module)
+		if ok then icons=result end
+	end
+	local model=Instance.new("Model")
+	model.Name="Meridian Observatory"
+	model.Parent=workspace
+	local function piece(cf,size,tint,material,shape)
+		local p=Instance.new("Part")
+		p.Anchored=true
+		p.CanCollide=false
+		p.CanTouch=false
+		p.CanQuery=false
+		p.CastShadow=material~=neon and size.Y&gt;1
+		p.Material=material or metal
+		p.Size=size
+		p.Color=tint
+		p.CFrame=cf
+		if shape then p.Shape=shape end
+		p.Parent=model
+		return p
+	end
+	local function disc(cf,r,h,color,mat)
+		return piece(cf*R(0,0,pi/2),V(h,2*r,2*r),color,mat,Enum.PartType.Cylinder)
+	end
+	-- A ring in the local XY plane. The open center keeps the sightline clear.
+	local function ring(cf,r,width,depth,n,tint,mat,gap,group)
+		for k=1,n do
+			local link=piece(cf*R(0,0,k*2*pi/n)*C(0,r,0),
+				V((r+width/2)*2*math.tan(pi/n)*(gap or 1),width,depth),tint,mat)
+			if group then link.Parent=group end
+		end
+	end
+	local function dial(cf,r,color)
+		disc(cf,r,.08,steel)
+		disc(cf*C(0,.045,0),r-.24,.08,dark)
+		disc(cf*C(0,.09,0),r*.69,.08,color,neon)
+		disc(cf*C(0,.14,0),r*.69-.12,.08,dark)
+		for i=1,12 do
+			piece(cf*R(0,i*pi/6,0)*C(0,.12,r*.82),V(i%3==0 and .31 or .13,.05,r*.14),i%3==0 and color or ceramic,i%3==0 and neon or satin)
+		end
+	end
+	-- Upper windows, perimeter trusses, layered parapets, overhead annulus.
+	for index,shell in ipairs(shells) do
+		local origin=C(shell.origin)
+		local accent=index==3 and amber or cyan
+		shell.floor.Material=metal
+		shell.floor.Color=rgb(32,46,66)
+		for _,wall in ipairs(shell.walls) do
+			wall.Transparency=1
+			wall.CastShadow=false
+		end
+		for q=1,4 do
+			local side=origin*R(0,q*pi/2,0)
+			piece(side*C(0,1.8,-64.5),V(130,3.6,2.4),dark)
+			piece(side*C(0,3.7,-64),V(130,.35,2.6),steel)
+			piece(side*C(0,29,-64),V(130,3,4),steel)
+			piece(side*C(0,27.4,-63),V(110,.3,1.25),ceramic,neon)
+			piece(side*C(0,14,-65),V(126,25,.1),rgb(71,148,202),satin).Transparency=.84
+			for j=-2,2 do
+				local rib=side*C(25*j,0,-63)
+				piece(rib*C(0,15,0),V(1.7,30,3.5),steel)
+				piece(rib*C(0,13,1.8),V(.3,19,.1),ceramic)
+				piece(rib*C(0,24,4)*R(-.74,0,0),V(2.3,12,2.4),dark)
+			end
+			for _,s in ipairs({-1,1}) do
+				piece(side*C(30*s,.022,0),V(.16,.04,124),steel)
+				piece(side*C(4.5*s,.032,37),V(.09,.04,46),accent,neon)
+			end
+		end
+		ring(origin*C(0,30,0)*R(pi/2,0,0),49,10,2,16,dark)
+		ring(origin*C(0,29,0)*R(pi/2,0,0),44,.4,.38,16,accent,neon,.84)
+	end
+	-- Skyline outside the long windows. Seeded arrangement, no per-frame updates.
+	for _,s in ipairs({-1,1}) do
+		for j=-13,13 do
+			local h=9+(j*j*13+j*33)%64
+			local cf=C(s*(108+(j*17)%37),-19,22*j)
+			piece(cf*C(0,h/2,0),V(12,h,17),steel)
+			piece(cf*C(0,h,0),V(12.3,.52,17.3),j%4==0 and amber or cyan,neon)
+			if j%3==0 then piece(cf*C(0,h+5,0),V(.55,10,.55),dark) end
+		end
+	end
+	-- Suspended storm generator. Superimposed inclined orbits frame a plasma core.
+	local core=C(0,21,-40)
+	ring(core,10,.86,1.2,24,ceramic,metal,.93)
+	ring(core*C(0,0,.7),9.45,.24,.25,24,cyan,neon,.92)
+	local orbit=Instance.new("Model",model)
+	orbit.Name="SolarOrbit"
+	orbit.WorldPivot=core
+	ring(core*R(.5,.9,.2),8,.36,.42,20,amber,neon,.94,orbit)
+	ring(core*R(-.45,-.85,.1),7.4,.65,.74,20,steel)
+	piece(core,V(7.7,7.7,7.7),cyan,satin,Enum.PartType.Ball).Transparency=.58
+	lamp(piece(core,V(5.5,5.5,5.5),white,neon,Enum.PartType.Ball),cyan,25)
+	for _,s in ipairs({-1,1}) do
+		piece(core*C(s*13,-6,0)*R(0,0,-s*.21),V(2.1,30,3),steel)
+		piece(core*C(s*13,-6,1.57)*R(0,0,-s*.21),V(.28,27,.15),cyan,neon)
+	end
+	local board=W.Board.Parent.Parent
+	local panel=surface(board,1100,500)
+	local ranking=text(panel,"ZONE CLEARS",white,.06,.07,.88,.86)
+	ranking.TextWrapped=true
+	W.Board.Parent.Enabled=false
+	W.Board=ranking
+	piece(C(0,10.1,-42),V(22,.19,2.1),amber,neon)
+	dial(C(0,0,0),12,cyan)
+	dial(C(0,0,-220),10,cyan)
+	dial(C(0,0,210),7,amber)
+	-- Kiosks share a modular silhouette. Portals receive larger iris frames.
+	for index,t in ipairs(W.Stations) do
+		local action,p,prompt,caption,tint=t[2],t[3],t[4],t[5],t[6]
+		local z=zones[action]
+		local base=C(p.Position)*C(0,-3,0)
+		local portal=index&gt;2
+		local title=copy[action] and copy[action][1] or string.upper(action)
+		local sub=copy[action] and copy[action][2] or
+			string.format("RANK %d    /    LV %d    /    %d PTS    +    %d XP",z.Rank,z.Level,z.Coins,z.XP)
+		local y=portal and 10.2 or 7.8
+		local width=portal and 13 or 10.8
+		for _,s in ipairs({-1,1}) do
+			local x=s*(width/2-.43)
+			piece(base*C(x,y/2,0),V(.9,y,2.1),steel)
+			piece(base*C(x,y*.48,1.1),V(.19,y*.82,.15),tint,neon)
+			piece(base*C(x,1.1,0),V(1.43,2.2,3.45),ceramic)
+			piece(base*C(s*3.8,.058,6),V(.19,.06,10),tint,neon)
+			for k=1,3 do
+				piece(base*C(s*.82,.075,5+k*1.35)*R(0,-s*.46,0),V(1.8,.05,.25),tint,neon)
+			end
+		end
+		local header=piece(base*C(0,y,0),V(width,2.8,2.8),dark)
+		local gui=surface(header,1000,240)
+		local hasIcon=false
+		if copy[action] and icons then
+			local box=Instance.new("Frame",gui)
+			box.BackgroundTransparency=1
+			box.Size=UDim2.fromScale(.17,.71)
+			box.Position=UDim2.fromScale(.04,.145)
+			hasIcon=pcall(function() icons.draw(box,action,tint) end)
+		end
+		local inset=hasIcon and .24 or .04
+		text(gui,title,white,inset,.105,.96-inset,.45)
+		text(gui,sub,tint,inset,.62,.96-inset,.24,Enum.Font.GothamMedium)
+		piece(base*C(0,y+1.48,0),V(width,.16,2.8),tint,neon)
+		if portal then
+			local iris=base*C(0,4.5,.15)
+			ring(iris,4.4,.63,1.95,12,ceramic,metal,.96)
+			ring(iris*C(0,0,1),3.95,.18,.15,12,tint,neon,.91)
+			disc(iris*R(pi/2,0,0),3.96,.35,tint,satin).Transparency=.41
+			lamp(piece(iris*C(0,0,.25),V(.13,7.62,.14),tint,neon),tint,12)
+		else
+			piece(base*C(0,1.2,0),V(9,2.4,3.5),dark)
+			piece(base*C(0,2.4,0),V(9.45,.35,3.75),ceramic)
+			piece(base*C(0,1.96,1.79),V(8.8,.1,.08),tint,neon)
+			piece(base*C(0,4.4,-1.25),V(9.5,4,.22),dark)
+			local buckle=base*C(0,4.4,.57)
+			piece(buckle,V(6,1,1),steel)
+			for _,s in ipairs({-1,1}) do
+				piece(buckle*C(s*2.15,0,.56),V(1.5,.39,.13),tint,neon)
+				piece(buckle*C(s*1.55,0,.4)*R(0,0,-s*.32),V(.49,1.68,.66),ceramic)
+			end
+			local face=buckle*R(pi/2,0,0)
+			disc(face,1.38,1.34,ceramic)
+			disc(face*C(0,.72,0),1.18,.15,dark)
+			lamp(disc(face*C(0,.85,0),.89,.15,tint,neon),tint,12)
+			disc(face*C(0,.96,0),.63,.11,steel)
+			piece(buckle*C(0,0,1.05)*R(0,0,pi/4),V(.6,.6,.12),white,neon)
+		end
+		p.Transparency=1
+		p.CastShadow=false
+		p.Name=action.." terminal"
+		prompt.RequiresLineOfSight=false
+		prompt.ActionText=portal and "Enter" or "Browse"
+		caption.Parent.Enabled=false
+	end
+	-- Court: paired victory standards, inset gold capitals and marked queue pads.
+	for _,pillar in ipairs(columns) do
+		pillar.Color=steel
+		pillar.Material=metal
+		local cf=C(pillar.Position)
+		for _,s in ipairs({-1,1}) do
+			piece(cf*C(0,9*s,0),V(5,1.22,5),dark)
+			piece(cf*C(0,8*s,0),V(4.2,.27,4.2),amber,neon)
+		end
+		piece(cf*C(0,0,2.04),V(.35,15,.1),ceramic)
+	end
+	for i,pad in ipairs(W.Pads) do
+		local tint=pad.Color
+		pad.Material=metal
+		pad.Color=steel
+		local cf=C(pad.Position)*C(0,.62,0)
+		for j=1,4 do
+			piece(cf*R(0,j*pi/2,0)*C(0,0,4.79),V(9.8,.06,.35),tint,neon)
+		end
+		disc(cf,3.66,.09,tint,neon)
+		disc(cf*C(0,.06,0),3.34,.09,dark)
+		piece(cf*C(0,.13,0)*R(0,pi/4,0),V(1.7,.08,1.7),tint,neon)
+	end
+end
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">Profiles</string><ProtectedString name="Source">-- One renewable lease per user. Studio never writes production keys.
 local Belts=require(script.Parent.Belts)
 local studio=game:GetService("RunService"):IsStudio()
 local db
@@ -576,7 +1223,7 @@ function profiles.save(r,closing)
 	return transact(r,false,closing)
 end
 return profiles
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX15"><Properties><string name="Name">PvPHandler</string><ProtectedString name="Source">-- Revalidate both occupants every tick. A changed pair restarts the countdown.
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX18"><Properties><string name="Name">PvPHandler</string><ProtectedString name="Source">-- Revalidate both occupants every tick. A changed pair restarts the countdown.
 local S=require(script.Parent.Session)
 local function occupant(i)
 	local pad=S.World.Pads[i]
@@ -632,7 +1279,7 @@ while task.wait(.1) do
 		end
 	end
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Session</string><ProtectedString name="Source">-- Only server scripts share mutable session state.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">Session</string><ProtectedString name="Source">-- Only server scripts share mutable session state.
 local W=require(script.Parent.World)
 local S={Players={},World=W,Duels={},Start=Instance.new("BindableEvent")}
 local shared=game.ReplicatedStorage.Shared
@@ -692,9 +1339,10 @@ function S.leave(p,msg)
 	S.Net:FireClient(p,"Notice",msg)
 end
 return S
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX17"><Properties><string name="Name">WaveManager</string><ProtectedString name="Source">-- Server-owned drone rigs. Direct pursuit on clear ground, paths around cover.
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX20"><Properties><string name="Name">WaveManager</string><ProtectedString name="Source">-- Server-owned drone rigs. Direct pursuit on clear ground, paths around cover.
 local S=require(script.Parent.Session)
 local Melee=require(script.Parent.Melee)
+local Art=require(script.Parent.BattleArt)
 local stats=require(game.ReplicatedStorage.Shared.EnemyStats)
 local paths=game:GetService("PathfindingService")
 local V=Vector3.new
@@ -708,7 +1356,8 @@ local function spawnEnemy(p,a,z,boss,position)
 	root.Size=boss and V(5,5,5) or V(3,3,3)
 	root.Color=boss and Color3.fromRGB(255,45,72) or z.Tint
 	root.Material=Enum.Material.Metal
-	root.Position=position
+	root.CFrame=CFrame.lookAt(position,position+V(0,0,1))
+	root.Transparency=1
 	root.Parent=model
 	local torso=root:Clone()
 	torso.Name="Torso"
@@ -725,8 +1374,10 @@ local function spawnEnemy(p,a,z,boss,position)
 	head.Transparency=0
 	head.Name="Head"
 	head.Material=Enum.Material.Neon
-	head.Size=V(root.Size.X,.55,root.Size.Z+.2)
-	head.Position=position+V(0,.6,0)
+	local scale=boss and 1.56 or 1
+	head.Shape=Enum.PartType.Ball
+	head.Size=V(1.32,.91,.52)*scale
+	head.CFrame=root.CFrame*CFrame.new(0,.28*scale,-1.22*scale)
 	head.CanCollide=false
 	head.Massless=true
 	head.Parent=model
@@ -734,6 +1385,7 @@ local function spawnEnemy(p,a,z,boss,position)
 	weld.Part0=root
 	weld.Part1=head
 	weld.Parent=root
+	local signal=Art.machine(model,root,head,z.Tint,boss)
 	local h=Instance.new("Humanoid")
 	h.RequiresNeck=false
 	h.HipHeight=.4
@@ -766,11 +1418,11 @@ local function spawnEnemy(p,a,z,boss,position)
 				if now&gt;=attack then
 					attack=now+spec.Interval
 					-- Flash before impact. Moving away or interrupting cancels the hit.
-					head.Color=Color3.new(1,1,1)
+					signal(true)
 					local aim=delta.Magnitude&gt;.01 and delta.Unit or root.CFrame.LookVector
 					task.wait(boss and .56 or .36)
 					if not model.Parent or h.Health&lt;=0 or not S.live(p) or r.match~=a then break end
-					head.Color=root.Color
+					signal(false)
 					local offset=r.root.Position-root.Position
 					local block=workspace:Raycast(root.Position,offset,params)
 					if offset.Magnitude&lt;(boss and 9 or 6) and offset:Dot(aim)&gt;0
@@ -824,7 +1476,7 @@ S.Start.Event:Connect(function(p,key)
 	d.XP=d.XP+z.XP
 	S.leave(p,"Cleared!  +"..z.Coins.." CC   +"..z.XP.." XP")
 end)
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">World</string><ProtectedString name="Source">-- All coordinates are local to a single place. Arenas have solid boundaries.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">World</string><ProtectedString name="Source">-- All coordinates are local to a single place. Arenas have solid boundaries.
 local zones=require(game.ReplicatedStorage.Shared.Zones)
 local V=Vector3.new
 local dark=Color3.fromRGB(19,25,42)
@@ -860,6 +1512,7 @@ local function sign(p,title)
 	t.Parent=gui
 	return t
 end
+local shells,columns={},{}
 local function room(parent,o,tint,floor)
 	-- The standalone place already has collision before server scripts run.
 	if not floor then
@@ -868,25 +1521,27 @@ local function room(parent,o,tint,floor)
 		floor.Color=dark
 		floor.Material=Enum.Material.Slate
 	end
+	local shell={origin=o,floor=floor,walls={}}
+	if parent==workspace then table.insert(shells,shell) end
 	for _,s in ipairs({-1,1}) do
 		for _,axis in ipairs({V(1,0,0),V(0,0,1)}) do
 			local edge=o+axis*65*s
 			local span=V(132,0,132)-axis*130
-			part(parent,edge+V(0,15,0),span+V(0,30,0),dark)
+			local wall=part(parent,edge+V(0,15,0),span+V(0,30,0),dark)
 			part(parent,edge-axis*2*s+V(0,1,0),span+V(0,.2,0),tint,true)
-			part(parent,o+axis*16*s,span+V(0,.08,0),tint,true)
+			table.insert(shell.walls,wall)
 		end
 	end
 end
 local function terminal(area,action,pos,label,tint)
 	local p=part(workspace,pos,V(10,6,3),tint,true)
-	sign(p,label)
+	local caption=sign(p,label)
 	local prompt=Instance.new("ProximityPrompt")
 	prompt.ActionText="Access"
 	prompt.ObjectText=action
 	prompt.MaxActivationDistance=12
 	prompt.Parent=p
-	table.insert(W.Stations,{area,action,p,prompt})
+	table.insert(W.Stations,{area,action,p,prompt,caption,tint})
 end
 room(workspace,V(0,0,0),cyan,workspace:FindFirstChild("LobbyFloor"))
 room(workspace,V(0,0,-220),cyan)
@@ -904,11 +1559,18 @@ for i,s in ipairs({-1,1}) do
 	local pad=part(workspace,V(s*14,.6,210),V(10,1.2,10),i==1 and red or cyan,true)
 	pad.CFrame=CFrame.lookAt(pad.Position,V(0,.6,210))
 	W.Pads[i]=pad
-	sign(pad,"CHALLENGER  "..i)
+	local caption=sign(pad,"CHALLENGER  "..i)
+	caption.Parent.MaxDistance=48
 	for j=-2,2 do
-		part(workspace,V(36*s,10,220+18*j),V(4,20,4),gold,true)
+		table.insert(columns,part(workspace,V(36*s,10,220+18*j),V(4,20,4),gold,true))
 	end
 end
+-- Mount nonessential dressing only after every interactive station is ready.
+-- Art errors cannot strand players or disable the basic prompts.
+local ok,err=pcall(function()
+	require(script.Parent.Observatory)(W,shells,columns,zones)
+end)
+if not ok then warn("Observatory dressing unavailable",err) end
 -- Recycle slots so a long-running server stays near the origin.
 local slots={}
 function W.arena(zone)
@@ -921,234 +1583,440 @@ function W.arena(zone)
 	model.Parent=workspace
 	local z=zones[zone]
 	room(model,o,z and z.Tint or gold)
-	for j=1,16 do
-		local angle=j*math.pi/8
-		local h=z and (6+j%5*4) or 12
-		local p=part(model,o+V(math.sin(angle)*54,h/2,math.cos(angle)*54),V(5,h,5),z and z.Tint or gold)
-		if z and z.Rank==3 then part(model,p.Position+V(0,h/2,0),V(9,4,9),cyan,true) end
-	end
+	require(script.Parent.BattleArt).arena(model,o,zone)
 	return {Origin=o,Model=model,Close=function()
 		model:Destroy()
 		slots[i]=nil
 	end}
 end
 return W
-</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX19"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX20"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX21"><Properties><string name="Name">CustomizationGUI</string><ProtectedString name="Source">-- One persistent HUD. Server snapshots alone update purchases and equips.
-local player=game.Players.LocalPlayer
-local rs=game.ReplicatedStorage
+</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX22"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX23"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX24"><Properties><string name="Name">CustomizationGUI</string><ProtectedString name="Source">-- Chrono / Storm Observatory. Menus preview locally. Only server snapshots
+-- acknowledge a purchase, change ownership, or modify the point balance.
+local players=game:GetService("Players")
+local player=players.LocalPlayer
+local rs=game:GetService("ReplicatedStorage")
+local run=game:GetService("RunService")
+local input=game:GetService("UserInputService")
 local net=rs:WaitForChild("Chrono")
-local D=require(rs.Shared.RiderData)
-local armor=require(rs.Shared.Armor)
+local shared=rs:WaitForChild("Shared")
+local D=require(shared:WaitForChild("RiderData"))
+local armor=require(shared:WaitForChild("Armor"))
+local icons=require(shared:WaitForChild("StormIcons"))
+local rgb,V=Color3.fromRGB,Vector3.new
+local ink,navy,titanium=rgb(8,15,27),rgb(17,30,46),rgb(49,72,92)
+local ivory,muted,amber,cyan=rgb(250,248,237),rgb(175,200,217),rgb(255,195,87),rgb(97,236,232)
+local left,right=Enum.TextXAlignment.Left,Enum.TextXAlignment.Right
 local gui=Instance.new("ScreenGui")
 gui.Name="ChronoHUD"
+gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 gui.ResetOnSpawn=false
 gui.Parent=player:WaitForChild("PlayerGui")
-local ink=Color3.fromRGB(14,21,38)
-local function widget(parent,kind,text,x,y,w,h)
-	local b=Instance.new(kind)
-	b.BackgroundColor3=ink
-	b.BackgroundTransparency=.1
-	b.Size=UDim2.fromScale(w,h)
-	b.Position=UDim2.fromScale(x,y)
-	if text then
-		b.Font=Enum.Font.GothamBold
-		b.TextColor3=Color3.new(1,1,1)
-		b.Text=text
-		b.TextScaled=true
-		local bound=Instance.new("UITextSizeConstraint")
-		bound.MaxTextSize=17
-		bound.Parent=b
-	end
-	Instance.new("UICorner",b)
-	b.Parent=parent
+
+-- Use proportional composition with pixel caps on copy, corners and panels.
+local function place(o,x,y,w,h)
+	o.Position=UDim2.fromScale(x,y)
+	o.Size=UDim2.fromScale(w,h)
+end
+local function box(parent,x,y,w,h,tint,radius,class)
+	local f=Instance.new(class or "Frame")
+	place(f,x,y,w,h)
+	f.BorderSizePixel=0
+	f.BackgroundTransparency=tint and 0 or 1
+	f.BackgroundColor3=tint or ink
+	if radius then Instance.new("UICorner",f).CornerRadius=UDim.new(0,radius) end
+	f.Parent=parent
+	return f
+end
+local function stroke(parent,color,alpha)
+	local s=Instance.new("UIStroke")
+	s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+	s.Color=color
+	s.Transparency=alpha or 0
+	s.Parent=parent
+	return s
+end
+local function text(parent,copy,x,y,w,h,tint,max,align,font)
+	local t=box(parent,x,y,w,h,nil,nil,"TextLabel")
+	t.Text=copy
+	t.TextColor3=tint
+	t.Font=font or Enum.Font.GothamBold
+	t.TextScaled=true
+	t.TextXAlignment=align or Enum.TextXAlignment.Center
+	Instance.new("UITextSizeConstraint",t).MaxTextSize=max
+	return t
+end
+local function button(parent,x,y,w,h,color)
+	local b=box(parent,x,y,w,h,color,7,"TextButton")
+	b.Text=""
 	return b
 end
-local hud=widget(gui,"TextLabel","Connecting",.02,.02,.43,.08)
-local objective=widget(gui,"TextLabel","",.47,.02,.51,.08)
-local notice=widget(gui,"TextLabel","",.25,.12,.5,.06)
-notice.TextColor3=D.Colors.Gold
+local function square(parent,x,y,w,h)
+	local f=box(parent,x,y,w,h)
+	f.AnchorPoint=Vector2.new(.5,.5)
+	Instance.new("UIAspectRatioConstraint",f).AspectRatio=1
+	return f
+end
+local function capped(parent,x,y,w,h,width,height,ax,ay,color)
+	local f=box(parent,x,y,w,h,color,9)
+	f.AnchorPoint=Vector2.new(ax,ay)
+	Instance.new("UISizeConstraint",f).MaxSize=Vector2.new(width,height)
+	return f
+end
+local function gradient(frame,start,finish,angle)
+	local g=Instance.new("UIGradient")
+	g.Rotation=angle
+	g.Color=ColorSequence.new(start,finish)
+	g.Parent=frame
+	return g
+end
+
+-- In-play layout keeps the reticle and mobile joystick clear.
+local hud=box(gui,0,0,1,1)
+local status=capped(hud,.018,.024,.42,.138,366,93,0,0,ink)
+stroke(status,titanium)
+local name=text(status,"SYNCING",.05,.105,.52,.29,ivory,20,left)
+local hp=text(status,"",.57,.13,.38,.23,cyan,15,right)
+local hpBar=box(status,.05,.47,.9,.075,titanium,3)
+local health=box(hpBar,0,0,1,1,cyan,3)
+local progress=text(status,"",.05,.63,.60,.23,muted,13,left)
+local points=text(status,"",.66,.63,.29,.23,amber,14,right)
+local mission=capped(hud,.982,.024,.42,.09,390,54,1,0,ink)
+stroke(mission,titanium)
+local objective=text(mission,"",.05,.15,.9,.7,ivory,17)
+local dock=capped(hud,.5,.973,.64,.11,568,65,.5,1,nil)
+local notice=capped(gui,.5,.175,.78,.074,500,52,.5,0,amber)
 notice.Visible=false
-notice.ZIndex=8
-local panel=widget(gui,"Frame",nil,.08,.19,.84,.61)
-panel.Visible=false
-local preview=widget(panel,"ViewportFrame",nil,.02,.12,.34,.78)
-local camera=Instance.new("Camera")
-camera.CFrame=CFrame.lookAt(Vector3.new(1.6,.6,9.6),Vector3.zero)
-camera.FieldOfView=46
-camera.Parent=preview
+notice.ZIndex=12
+local feedback=text(notice,"",.03,.18,.94,.64,ink,17)
+local serial=0
+local function toast(msg)
+	serial=serial+1
+	local id=serial
+	feedback.Text=msg
+	notice.Visible=true
+	task.delay(2.6,function() if id==serial then notice.Visible=false end end)
+end
+
+-- Showroom overlay. The hero and controls stack on a portrait display.
+local shade=box(gui,0,0,1,1,ink)
+shade.BackgroundTransparency=.22
+shade.Active=true
+shade.Visible=false
+shade.ZIndex=5
+local panel=capped(shade,.5,.5,.94,.94,1150,780,.5,.5,ink)
+stroke(panel,titanium)
+local header=box(panel,0,0,1,.112)
+local mark=square(header,.053,.5,.059,.59)
+local heading=text(header,"BELT SHOP",.102,.18,.52,.64,ivory,25,left)
+local balance=text(header,"",.63,.24,.238,.52,amber,20,right)
+local close=button(header,.899,.14,.08,.72,navy)
+text(close,"×",.1,.04,.8,.82,ivory,28)
+box(panel,.023,.112,.954,.002,titanium)
+local stage=box(panel,.023,.14,.457,.824,ivory,10)
+local lighting=gradient(stage,titanium,navy,115)
+local controls=box(panel,.51,.14,.46,.824)
+local halo=square(stage,.5,.49,.86,.83)
+for i=1,3 do
+	local r=.5-(i-1)*.065
+	local circle=box(halo,.5-r,.5-r,2*r,2*r)
+	Instance.new("UICorner",circle).CornerRadius=UDim.new(1,0)
+	stroke(circle,ivory,i==2 and .8 or .91)
+end
+local series=text(stage,"",.055,.046,.65,.052,ivory,14,left,Enum.Font.Code)
+local preview=box(stage,0,.06,1,.87,nil,nil,"ViewportFrame")
+preview.Active=true
+preview.Ambient=rgb(164,178,198)
+preview.LightColor=rgb(255,249,227)
+preview.LightDirection=V(.65,-1,1).Unit
+local camera=Instance.new("Camera",preview)
+camera.FieldOfView=33
 preview.CurrentCamera=camera
 local world=Instance.new("WorldModel",preview)
 local rig=Instance.new("Model",world)
-local controller=Instance.new("AnimationController",rig)
-local animator=Instance.new("Animator",controller)
-for name,y in pairs({Head=1.45,UpperTorso=0}) do
+rig.Name="FittingRig"
+local function body(partName,size,x,y,z,tilt)
 	local p=Instance.new("Part")
-	p.Name=name
-	p.Size=name=="Head" and Vector3.one or Vector3.new(2,1.3,1)
-	p.Anchored=name=="UpperTorso"
-	p.CFrame=CFrame.new(0,y+.35,0)*CFrame.Angles(0,math.pi,0)
+	p.Name=partName
+	p.Size=size
+	p.Anchored=true
+	p.CanCollide=false
+	p.Color=rgb(24,32,45)
+	p.CFrame=CFrame.new(x,y,z)*CFrame.Angles(0,0,math.rad(tilt or 0))
 	p.Parent=rig
+	return p
 end
--- Full silhouette, including boots, gauntlets and buckle.
-for _,side in ipairs({-1,1}) do
-	local prefix=side==1 and "Right" or "Left"
-	for name,y in pairs({UpperArm=.55,LowerArm=-.44,LowerLeg=-1.65}) do
-		local limb=Instance.new("Part")
-		limb.Name=prefix..name
-		limb.Anchored=true
-		limb.Color=ink
-		local leg=name=="LowerLeg"
-		limb.Size=Vector3.new(.92,leg and 2.1 or 1,.95)
-		limb.CFrame=CFrame.new(-side*(leg and .65 or 1.58),y,0)*CFrame.Angles(0,math.pi,0)
-		limb.Parent=rig
+body("Head",V(1.18,1.1,1.02),0,2,0)
+body("UpperTorso",V(2,1.4,1),0,.72,0)
+body("LowerTorso",V(1.92,.55,1),0,-.24,0)
+for _,s in ipairs({-1,1}) do
+	local side=s==1 and "Right" or "Left"
+	body(side.."UpperArm",V(.94,1.09,.97),s*1.55,.82,0,s*10)
+	body(side.."LowerArm",V(.91,.94,.94),s*1.72,-.15,-.08,s*5)
+	body(side.."Hand",V(.82,.46,.85),s*1.77,-.8,-.14,s*5)
+	body(side.."UpperLeg",V(.96,1.11,.97),s*.54,-.96,0,s*6)
+	body(side.."LowerLeg",V(.94,1.12,.94),s*.65,-2,0,s*5)
+	body(side.."Foot",V(.96,.41,1.24),s*.7,-2.69,-.12)
+end
+local plinth=body("Platform",V(.14,5.1,5.1),0,-3.03,0,90)
+plinth.Parent=world
+plinth.Shape=Enum.PartType.Cylinder
+plinth.Color=titanium
+local rim=body("Rim",V(.047,5.16,5.16),0,-3.05,0,90)
+rim.Parent=world
+rim.Shape=Enum.PartType.Cylinder
+rim.Material=Enum.Material.Neon
+text(stage,"DRAG TO ROTATE",.22,.921,.56,.055,muted,13,nil,Enum.Font.Code)
+
+-- Orbit the camera, never rebuild the suit on a frame tick.
+local angle,drag,lastX,since=.34,nil,0,0
+preview.InputBegan:Connect(function(i)
+	if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+		drag=i
+		lastX=i.Position.X
+	end
+end)
+input.InputChanged:Connect(function(i)
+	if drag and (i==drag or (drag.UserInputType==Enum.UserInputType.MouseButton1 and i.UserInputType==Enum.UserInputType.MouseMovement)) then
+		angle=angle+(i.Position.X-lastX)*5/math.max(preview.AbsoluteSize.X,1)
+		lastX=i.Position.X
+		since=os.clock()
+	end
+end)
+input.InputEnded:Connect(function(i) if i==drag then drag=nil end end)
+run.RenderStepped:Connect(function(dt)
+	if not shade.Visible then return end
+	if not drag and os.clock()-since&gt;4 then angle=angle+dt*.17 end
+	local size=preview.AbsoluteSize
+	local r=math.max(13.4,10.8*size.Y/math.max(1,size.X))
+	camera.CFrame=CFrame.lookAt(V(math.sin(angle)*r,1.08,-math.cos(angle)*r),V(0,.1,0))
+end)
+local function reflow()
+	local portrait=shade.AbsoluteSize.Y&gt;shade.AbsoluteSize.X
+	if portrait then
+		place(stage,.035,.128,.93,.398)
+		place(controls,.045,.545,.91,.43)
+		place(dock,.5,.83,.94,.074)
+	else
+		place(stage,.023,.14,.457,.824)
+		place(controls,.51,.14,.46,.824)
+		place(dock,.5,.973,.64,.11)
 	end
 end
-local neck=Instance.new("Motor6D")
-neck.Name="Neck"
-neck.Part0=rig.UpperTorso
-neck.Part1=rig.Head
-neck.C0=CFrame.new(0,1.45,0)
-neck.Parent=rig.UpperTorso
-if D.Animations.Idle then
-	local idle=Instance.new("Animation")
-	idle.AnimationId=D.Animations.Idle
-	local track=animator:LoadAnimation(idle)
-	track.Looped=true
-	track:Play(.15)
-else
-	game:GetService("TweenService"):Create(neck,TweenInfo.new(2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{C0=neck.C0*CFrame.Angles(.06,.24,0)}):Play()
-end
-local title=widget(panel,"TextLabel","",.02,0,.8,.11)
-widget(panel,"TextButton","×",.86,0,.13,.11).Activated:Connect(function() panel.Visible=false end)
+shade:GetPropertyChangedSignal("AbsoluteSize"):Connect(reflow)
+reflow()
+
+-- Inventory rows share a single buy/equip action to prevent accidental spending.
 local data,area,mode,selected
-local opened=false
-local rows={}
-local buy=widget(panel,"TextButton","",.38,.79,.59,.16)
+local opened,held=false,false
+local rows,stats={},{}
+local title=text(controls,"",0,0,1,.096,ivory,40,left,Enum.Font.GothamBlack)
+for i,label in ipairs({"HEALTH","SPEED","STRIKE"}) do
+	local cell=box(controls,(i-1)*.34,.118,.32,.124,navy,6)
+	text(cell,label,.08,.13,.84,.26,muted,12,left)
+	local value=text(cell,"",.08,.4,.84,.44,ivory,21,left)
+	local rail=box(cell,.08,.91,.84,.034,titanium)
+	stats[i]={value,box(rail,0,0,1,1,cyan)}
+end
+local buy=button(controls,0,.866,1,.134,amber)
+local action=text(buy,"",.04,.17,.92,.66,ink,19)
+local options=box(controls,0,.745,1,.095)
+local hint=text(controls,"All belts use equal stats in duels.",.01,.75,.98,.075,muted,14,left,Enum.Font.GothamMedium)
+local function dismiss()
+	shade.Visible=false
+	hud.Visible=true
+	drag=nil
+	held=false
+end
+close.Activated:Connect(dismiss)
 local function show(key)
 	selected=key
-	local d=table.clone(data)
-	if key then
-		d.Form=key
-		d.Belt=key
-		d.Color=key
-		if mode=="Customize" and key==data.Form then d.Color=data.Color end
+	if not key then
+		armor(rig,nil)
+		title.Text="No belts owned"
+		hint.Text="Visit the gold shop to choose a belt."
+		series.Text="CIVILIAN"
+		buy.Visible=false
+		options.Visible=false
+		hint.Visible=true
+		return
 	end
+	local tint=D.Colors[key]
+	for _,row in ipairs(rows) do
+		local active=row.key==key
+		row.line.Transparency=active and .06 or .8
+		row.button.BackgroundColor3=active and navy:Lerp(tint,.14) or navy
+		if active then series.Text=string.format("STORM    /    0%d",row.index) end
+	end
+	title.Text=string.upper(key)
+	title.TextColor3=tint
+	lighting.Color=ColorSequence.new(navy:Lerp(tint,.3),ink)
+	rim.Color=tint
+	local d=table.clone(data)
+	d.Form,d.Belt,d.Color=key,key,key==data.Form and data.Color or key
 	armor(rig,d)
-	if not key then title.Text="Visit the gold shop first" buy.Visible=false return end
-	local stats=D.Forms[key]
-	title.Text=string.format("RIDER %s    •    %d HP    /    %d SPD    /    %d ATK",string.upper(key),stats[1],stats[2],stats[3])
+	angle=.34
+	since=os.clock()-2
+	for i,n in ipairs(D.Forms[key]) do
+		stats[i][1].Text=tostring(n)
+		stats[i][2].BackgroundColor3=tint
+		stats[i][2].Size=UDim2.fromScale(math.min(1,n/({220,30,22})[i]),1)
+	end
+	local owned=data.Owned[key]
 	buy.Visible=true
-	buy.BackgroundColor3=Color3.fromRGB(12,100,90)
-	buy.Text=data.Owned[key] and (data.Form==key and "Equipped   /   Close" or "Equip "..key)
-		or "Buy "..key.." belt   •   "..D.Items[key][2].." points"
+	buy.BackgroundColor3=owned and cyan or amber
+	action.Text=owned and (key==data.Form and "Equipped   /   Close" or "Equip "..key)
+		or "Buy "..key.." belt    •    "..D.Items[key][2].." points"
+	options.Visible=mode=="Customize" and key==data.Form
+	hint.Visible=not options.Visible
+	hint.Text=mode=="Customize" and "Equip this belt to change its accent." or "All belts use equal stats in duels."
 end
 buy.Activated:Connect(function()
-	if selected and selected~=data.Form then net:FireServer("Equip",selected)
-	else panel.Visible=false end
+	if not selected or selected==data.Form then dismiss() return end
+	if not data.Owned[selected] and data.Coins&lt;D.Items[selected][2] then toast("Clear missions to earn more points.") return end
+	net:FireServer("Equip",selected)
 end)
+for i,key in ipairs({"Ruby","Ice","Gold","Violet"}) do
+	local b=button(options,(i-1)*.255,0,.235,1,navy)
+	text(b,key,.04,.13,.92,.74,D.Colors[key],15)
+	b.Activated:Connect(function() net:FireServer("Equip",key) end)
+end
 local function draw()
-	for _,b in ipairs(rows) do b:Destroy() end
+	for _,row in ipairs(rows) do row.button:Destroy() end
 	table.clear(rows)
-	for _,key in ipairs(D.Order) do
+	mark:ClearAllChildren()
+	Instance.new("UIAspectRatioConstraint",mark).AspectRatio=1
+	icons.draw(mark,mode,amber)
+	heading.Text=mode=="Shop" and "BELT SHOP" or "FITTING ROOM"
+	balance.Text=tostring(data.Coins).." pts"
+	for i,key in ipairs(D.Order) do
 		if mode=="Shop" or data.Owned[key] then
-			local item=D.Items[key]
-			local label=item[3].."   "..key.."    /    "..item[4].."    •    "..(data.Owned[key] and "Owned" or "500 pts")
-			local button=widget(panel,"TextButton",label,.38,.14+#rows*.16,.59,.14)
-			button.TextColor3=D.Colors[key]
-			button.BackgroundColor3=Color3.fromRGB(36,51,73)
-			button.Activated:Connect(function() show(key) end)
-			table.insert(rows,button)
-		end
-	end
-	if mode=="Customize" and D.Forms[data.Form] then
-		for i,key in ipairs({"Ruby","Ice","Gold","Violet"}) do
-			local b=widget(panel,"TextButton",key,.38+(i-1)*.15,.63,.14,.11)
-			b.TextColor3=D.Colors[key]
-			b.Activated:Connect(function() net:FireServer("Equip",key) end)
-			table.insert(rows,b)
+			local tint=D.Colors[key]
+			local b=button(controls,0,.269+#rows*.157,1,.139,navy)
+			local line=stroke(b,tint)
+			icons.draw(square(b,.087,.5,.112,.68),key,tint)
+			text(b,key,.18,.12,.46,.42,ivory,21,left)
+			text(b,D.Items[key][4],.18,.565,.57,.28,muted,14,left,Enum.Font.GothamMedium)
+			local cost=data.Owned[key] and (data.Form==key and "Equipped" or "Owned") or D.Items[key][2].." pts"
+			text(b,cost,.686,.18,.27,.44,data.Owned[key] and cyan or amber,15,right)
+			b.Activated:Connect(function() show(key) end)
+			table.insert(rows,{index=i,key=key,button=b,line=line})
 		end
 	end
 	show(D.Forms[data.Form] and data.Form or (mode=="Shop" and D.Order[1] or nil))
 end
-local buttons={}
-local labels={T="T  Henshin",Strike="Strike",Kick="Q  Kick",Dodge="Shift  Dodge",Wave="Wave",Watch="Watch",Home="Lobby"}
+local function open(menu)
+	mode=menu
+	held=false
+	draw()
+	hud.Visible=false
+	shade.Visible=true
+end
+
+-- Hide unavailable verbs. The duration bar counts down from server-confirmed FX.
+local buttons,timers={},{}
+local labels={Lock="Lock on",T="Henshin",Strike="Strike",Kick="Kick",Dodge="Dodge",Wave="Wave",Watch="Watch",Home="Lobby"}
+local shortcuts={Lock="F",T="T",Strike="LMB",Kick="Q",Dodge="SHIFT",Wave="SOCIAL",Watch="DUEL",Home="RETURN"}
 local function send(key)
+	if key=="Lock" then
+		local toggle=script.Parent:FindFirstChild("ChronoLock")
+		if toggle and toggle:IsA("BindableEvent") and not shade.Visible then toggle:Fire() end
+		return
+	end
 	local c=player.Character
 	local h=c and c:FindFirstChildOfClass("Humanoid")
-	if h and not panel.Visible then net:FireServer(key,key=="Dodge" and h.MoveDirection or nil) end
+	if h and not shade.Visible then net:FireServer(key,key=="Dodge" and h.MoveDirection or nil) end
 end
-for i,key in ipairs({"T","Strike","Kick","Dodge","Wave","Watch","Home"}) do
-	local index=({0,1,2,3,1,2,1})[i]
-	local b=widget(gui,"TextButton",labels[key],.015+index*.19,.86,.18,.085)
+for _,key in ipairs({"T","Strike","Kick","Dodge","Lock","Wave","Watch","Home"}) do
+	local b=button(dock,0,0,1,1,ink)
 	b.Visible=false
+	stroke(b,key=="T" and amber or titanium,.1)
+	local hot=text(b,shortcuts[key],.05,.08,.9,.3,key=="T" and amber or cyan,12,nil,Enum.Font.Code)
+	local label=text(b,labels[key],.05,.4,.9,.44,ivory,16)
+	local fill=box(b,.07,.92,0,.035,amber,2)
+	buttons[key]={root=b,hot=hot,label=label,fill=fill}
 	b.Activated:Connect(function() send(key) end)
-	buttons[key]=b
 end
-local timers={}
-local serial=0
+local function actions()
+	local combat=area=="Zone" or area=="Duel"
+	local list=combat and {"T","Lock","Strike","Kick","Dodge"} or (area=="Lobby" and {"T","Wave","Watch"} or {"T","Home"})
+	for _,b in pairs(buttons) do b.root.Visible=false end
+	local width=1/#list
+	for i,key in ipairs(list) do
+		local b=buttons[key].root
+		place(b,(i-1)*width+.008,0,width-.016,1)
+		b.Visible=true
+	end
+end
 net.OnClientEvent:Connect(function(op,a,b)
 	if op=="State" then
-		if area~=b then panel.Visible=false table.clear(timers) end
+		if area~=b then dismiss() table.clear(timers) end
 		local previous=data and data.Form
 		data,area=a,b
-		if previous and previous~=data.Form then panel.Visible=false end
+		if previous and previous~=data.Form then dismiss() end
 		if area=="Lobby" and not opened and data.Belt=="None" then
 			opened=true
-			mode="Shop"
-			panel.Visible=true
-		end
-		local combat=b=="Zone" or b=="Duel"
-		for key,button in pairs(buttons) do
-			button.Visible=key=="T" or (combat and D.Cooldowns[key]~=nil)
-				or (area=="Lobby" and (key=="Wave" or key=="Watch"))
-				or (key=="Home" and (area=="Map" or area=="Court"))
-		end
-		if panel.Visible then draw() end
-	elseif op=="Menu" and data then mode=a draw() panel.Visible=true
-	elseif op=="Notice" then
-		serial=serial+1
-		local id=serial
-		notice.Text=a
-		notice.Visible=true
-		task.delay(3,function() if id==serial then notice.Visible=false end end)
+			open("Shop")
+		elseif shade.Visible then draw() end
+		actions()
+	elseif op=="Menu" and data then open(a)
+	elseif op=="Notice" then toast(a)
 	elseif op=="FX" and a==player and D.Cooldowns[b] then timers[b]=os.clock()+D.Cooldowns[b] end
 end)
-local input=game:GetService("UserInputService")
 local keys={[Enum.KeyCode.T]="T",[Enum.KeyCode.Q]="Kick",[Enum.KeyCode.LeftShift]="Dodge",[Enum.KeyCode.RightShift]="Dodge"}
-local held=false
 input.InputBegan:Connect(function(i,processed)
-	if processed or input:GetFocusedTextBox() then return end
-	if i.UserInputType==Enum.UserInputType.MouseButton1 then held=true send("Strike")
-	elseif i.UserInputType==Enum.UserInputType.MouseButton2 then send("Kick")
+	if processed or input:GetFocusedTextBox() or shade.Visible then return end
+	if i.UserInputType==Enum.UserInputType.MouseButton1 then
+		if area=="Zone" or area=="Duel" then held=true send("Strike") end
+	elseif i.UserInputType==Enum.UserInputType.MouseButton2 then
+		if area=="Zone" or area=="Duel" then send("Kick") end
 	elseif keys[i.KeyCode] then send(keys[i.KeyCode]) end
 end)
 input.InputEnded:Connect(function(i)
 	if i.UserInputType==Enum.UserInputType.MouseButton1 then held=false end
 end)
-input.WindowFocusReleased:Connect(function() held=false end)
+input.WindowFocusReleased:Connect(function() held=false drag=nil end)
+
+-- The HUD follows spectator health while retaining the local player's balance.
+local locations={Lobby="Observatory",Map="Mission select",Court="Challenger court",Zone="Mission",Duel="Duel"}
 net:FireServer("Sync")
 while task.wait(.15) do
 	if not data then net:FireServer("Sync")
 	else
 		if held and (area=="Zone" or area=="Duel") then send("Strike") end
 		local id=player:GetAttribute("Watching")
-		local target=id and game.Players:GetPlayerByUserId(id) or player
+		local target=id and players:GetPlayerByUserId(id) or player
 		local h=target.Character and target.Character:FindFirstChildOfClass("Humanoid")
 		if h then
-			if workspace.CurrentCamera.CameraSubject~=h then workspace.CurrentCamera.CameraSubject=h end
-			hud.Text=string.format("%s  %d/%d HP   •   Lv %d   •   %d pts   •   %d XP",id and target.Name or data.Form,
-				math.ceil(h.Health),h.MaxHealth,1+math.floor(data.XP/100),data.Coins,data.XP)
+			local cam=workspace.CurrentCamera
+			if cam and cam.CameraSubject~=h then cam.CameraSubject=h end
+			name.Text=string.upper(id and target.Name or (player:GetAttribute("Suited") and data.Form or "Civilian"))
+			hp.Text=string.format("%d / %d HP",math.ceil(h.Health),math.ceil(h.MaxHealth))
+			local fraction=math.clamp(h.Health/math.max(h.MaxHealth,1),0,1)
+			health.Size=UDim2.fromScale(fraction,1)
+			health.BackgroundColor3=fraction&lt;.3 and D.Colors.Ruby or cyan
+			progress.Text=string.format("LV %d    /    %d XP",1+math.floor(data.XP/100),data.XP)
+			points.Text=data.Coins.." pts"
 		end
 		local endTime=target:GetAttribute("Deadline")
-		local text=target:GetAttribute("Objective") or ""
-		objective.Text=(text~="" and text or area)..(endTime and "   "..math.max(0,math.ceil(endTime-workspace:GetServerTimeNow())).."s" or "")
-		buttons.Watch.Text=id and "Stop watching" or "Watch"
-		for key,t in pairs(timers) do
-			buttons[key].Text=labels[key]..(t&gt;os.clock() and string.format("  %.1f",t-os.clock()) or "")
+		local remaining=endTime and math.max(0,math.ceil(endTime-workspace:GetServerTimeNow()))
+		local taskName=target:GetAttribute("Objective") or ""
+		local location=locations[area] or area
+		if area=="Lobby" and data.Belt=="None" then location="Choose a belt at the gold shop" end
+		objective.Text=(taskName~="" and taskName or location)..(remaining and string.format("    %d:%02d",math.floor(remaining/60),remaining%60) or "")
+		buttons.Watch.label.Text=id and "Stop watching" or "Watch"
+		for key,b in pairs(buttons) do
+			local remainingTime=(timers[key] or 0)-os.clock()
+			if remainingTime&gt;0 then
+				b.hot.Text=string.format("%.1fs",remainingTime)
+				b.fill.Size=UDim2.fromScale(.86*remainingTime/D.Cooldowns[key],.035)
+			else
+				b.hot.Text=shortcuts[key]
+				b.fill.Size=UDim2.fromScale(0,.035)
+			end
 		end
 	end
 end
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX22"><Properties><string name="Name">Motion</string><ProtectedString name="Source">-- Additive poses over the default Animator. Restore the previous pose before
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX25"><Properties><string name="Name">Motion</string><ProtectedString name="Source">-- Additive poses over the default Animator. Restore the previous pose before
 -- each animation evaluation to avoid accumulating transforms on idle joints.
 local Run=game:GetService("RunService")
 local input=game:GetService("UserInputService")
@@ -1288,8 +2156,25 @@ end)
 -- F locks onto the closest enemy rig. Movement stays camera-relative.
 local locked=false
 local target
+-- Touch and keyboard share one toggle. Keep the event in PlayerScripts
+-- across character respawns and mark the target on this client only.
+local switch=Instance.new("BindableEvent")
+switch.Name="ChronoLock"
+switch.Parent=script.Parent
+local mark=Instance.new("Highlight")
+mark.DepthMode=Enum.HighlightDepthMode.Occluded
+mark.OutlineColor=Color3.fromRGB(255,192,67)
+mark.FillTransparency=1
+mark.OutlineTransparency=.24
+mark.Enabled=false
+mark.Parent=workspace
+local function toggle()
+	locked=not locked
+	target=nil
+end
+switch.Event:Connect(toggle)
 input.InputBegan:Connect(function(i,used)
-	if not used and i.KeyCode==Enum.KeyCode.F then locked=not locked target=nil end
+	if not used and i.KeyCode==Enum.KeyCode.F then toggle() end
 end)
 local function closest(root)
 	local distance=55
@@ -1330,6 +2215,11 @@ Run:BindToRenderStep("ChronoFocus",Enum.RenderPriority.Camera.Value+1,function(d
 		nextScan=os.clock()+.2
 		target=closest(root)
 	end
+	local selected=target and target.Parent
+	if mark.Adornee~=selected then
+		mark.Adornee=selected
+		mark.Enabled=selected~=nil
+	end
 	h.AutoRotate=target==nil
 	local cam=workspace.CurrentCamera
 	if target then
@@ -1352,5 +2242,26 @@ Run:BindToRenderStep("ChronoFocus",Enum.RenderPriority.Camera.Value+1,function(d
 		shake=shake*math.exp(-19*dt)
 	end
 end)
-</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX23"><Properties><string name="Name">StarterCharacterScripts</string></Properties><Item class="Script" referent="RBX24"><Properties><string name="Name">Health</string><ProtectedString name="Source">-- Disable automatic regeneration during timed duels and waves.
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX26"><Properties><string name="Name">Reactor</string><ProtectedString name="Source">-- Preserve the server's static geometry. Animate only the nearby, visible
+-- orbital rail, using elapsed time to skip offscreen frames without drift.
+local hall=workspace:WaitForChild("Meridian Observatory",30)
+local orbit=hall and hall:WaitForChild("SolarOrbit",10)
+if not orbit then return end
+local center=CFrame.new(0,21,-40)
+local start=orbit:GetPivot()
+local delta=center:ToObjectSpace(start)
+local elapsed=0
+game:GetService("RunService").Heartbeat:Connect(function(dt)
+	elapsed=elapsed+dt
+	if elapsed&lt;1/30 then return end
+	elapsed=0
+	local camera=workspace.CurrentCamera
+	if not camera or (camera.CFrame.Position-center.Position).Magnitude&gt;125 then return end
+	local _,visible=camera:WorldToViewportPoint(center.Position)
+	if visible then
+		local t=workspace:GetServerTimeNow()%36
+		orbit:PivotTo(center*CFrame.Angles(0,t*math.pi/18,0)*delta)
+	end
+end)
+</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX27"><Properties><string name="Name">StarterCharacterScripts</string></Properties><Item class="Script" referent="RBX28"><Properties><string name="Name">Health</string><ProtectedString name="Source">-- Disable automatic regeneration during timed duels and waves.
 </ProtectedString></Properties></Item></Item></Item></roblox>

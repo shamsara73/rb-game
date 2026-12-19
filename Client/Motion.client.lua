@@ -138,8 +138,25 @@ end)
 -- F locks onto the closest enemy rig. Movement stays camera-relative.
 local locked=false
 local target
+-- Touch and keyboard share one toggle. Keep the event in PlayerScripts
+-- across character respawns and mark the target on this client only.
+local switch=Instance.new("BindableEvent")
+switch.Name="ChronoLock"
+switch.Parent=script.Parent
+local mark=Instance.new("Highlight")
+mark.DepthMode=Enum.HighlightDepthMode.Occluded
+mark.OutlineColor=Color3.fromRGB(255,192,67)
+mark.FillTransparency=1
+mark.OutlineTransparency=.24
+mark.Enabled=false
+mark.Parent=workspace
+local function toggle()
+	locked=not locked
+	target=nil
+end
+switch.Event:Connect(toggle)
 input.InputBegan:Connect(function(i,used)
-	if not used and i.KeyCode==Enum.KeyCode.F then locked=not locked target=nil end
+	if not used and i.KeyCode==Enum.KeyCode.F then toggle() end
 end)
 local function closest(root)
 	local distance=55
@@ -179,6 +196,11 @@ Run:BindToRenderStep("ChronoFocus",Enum.RenderPriority.Camera.Value+1,function(d
 	if locked and not target and os.clock()>nextScan then
 		nextScan=os.clock()+.2
 		target=closest(root)
+	end
+	local selected=target and target.Parent
+	if mark.Adornee~=selected then
+		mark.Adornee=selected
+		mark.Enabled=selected~=nil
 	end
 	h.AutoRotate=target==nil
 	local cam=workspace.CurrentCamera

@@ -1,150 +1,295 @@
--- Local-space plating on both preview and live rigs. No collidable cosmetics.
-local D=require(script.Parent.RiderData)
-local V,C=Vector3.new,CFrame.new
+-- Storm shells. All geometry is defined in joint-local space and shared by the
+-- live avatar and fitting-room mannequin. No mesh IDs or external scripts.
+local Data=require(script.Parent.RiderData)
+local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+local rad=math.rad
 local rgb=Color3.fromRGB
-local metal,light=Enum.Material.Metal,Enum.Material.Neon
-local dark,silver,blue=rgb(27,32,42),rgb(201,222,232),rgb(40,182,255)
-local sea,white=rgb(15,53,125),rgb(235,255,255)
-local function ring(p,tint,radius)
-	local e=Instance.new("ParticleEmitter")
-	e.Texture="rbxasset://textures/particles/smoke_main.dds"
-	e.Size=NumberSequence.new(radius)
-	e.Color=ColorSequence.new(tint)
-	e.Transparency=NumberSequence.new(.79,1)
-	e.Lifetime=NumberRange.new(.35,.65)
-	e.Rate=7
-	e.RotSpeed=NumberRange.new(110,210)
-	e.Speed=NumberRange.new(1,2)
-	e.SpreadAngle=Vector2.new(65,65)
-	e.Parent=p
+local metal,neon,matte=Enum.Material.Metal,Enum.Material.Neon,Enum.Material.SmoothPlastic
+local ink,carbon,gun,alloy,pearl=rgb(8,13,23),rgb(22,29,42),rgb(53,67,85),rgb(159,184,202),rgb(225,242,246)
+local navy,lagoon,electric=rgb(14,50,112),rgb(7,123,127),rgb(38,181,255)
+local function rot(x,y,z) return A(rad(x),rad(y),rad(z)) end
+
+-- Keep the existing body, physics and accessory welds intact. Late-loading
+-- character accessories follow the same reversible visibility rule.
+local function cover(rig,suit)
+	local saved={}
+	local function hide(p)
+		if p:IsDescendantOf(suit) then return end
+		if p:IsA("BasePart") or p:IsA("Decal") or p:IsA("Texture") then
+			if saved[p]==nil then saved[p]=p.Transparency end
+			p.Transparency=1
+		end
+	end
+	for _,p in ipairs(rig:GetDescendants()) do hide(p) end
+	local added=rig.DescendantAdded:Connect(hide)
+	local removed=rig.DescendantRemoving:Connect(function(p)
+		if saved[p]~=nil then p.Transparency=saved[p] saved[p]=nil end
+	end)
+	-- Restore synchronously even when the place uses deferred signals.
+	local function restore()
+		added:Disconnect()
+		removed:Disconnect()
+		for p,value in pairs(saved) do
+			if p.Parent then p.Transparency=value end
+		end
+		saved={}
+	end
+	return restore
 end
-local function arc(p,length,tint,wind)
-	local a,b=Instance.new("Attachment",p),Instance.new("Attachment",p)
-	a.Position=V(-length/2,.35,0)
-	b.Position=V(length/2,-.35,0)
+local undo=setmetatable({},{__mode="k"})
+
+local function wake(base,wind,color)
+	local a,b=Instance.new("Attachment",base),Instance.new("Attachment",base)
+	a.Position=V(-.31,.24,.16)
+	b.Position=V(.31,-.24,.16)
 	local line=Instance.new(wind and "Trail" or "Beam")
 	line.Attachment0=a
 	line.Attachment1=b
-	line.Color=ColorSequence.new(tint)
-	line.LightEmission=1
+	line.Color=ColorSequence.new(pearl,color)
+	line.LightEmission=.9
 	line.FaceCamera=true
 	if wind then
-		line.Lifetime=.22
-		line.Transparency=NumberSequence.new(.35,1)
+		line.Lifetime=.25
+		line.MinLength=.13
+		line.Transparency=NumberSequence.new(.28,1)
+		line.WidthScale=NumberSequence.new(1,0)
 	else
-		line.Width0=.055
-		line.Width1=.015
-		line.CurveSize0=.8
-		line.CurveSize1=.65
-		line.Segments=5
-		game:GetService("TweenService"):Create(line,TweenInfo.new(.09,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1,true),
-			{CurveSize0=-.42,CurveSize1=-.85}):Play()
+		line.Width0=.05
+		line.Width1=.012
+		line.CurveSize0=.86
+		line.CurveSize1=.7
+		line.Segments=4
 	end
-	line.Parent=p
+	line.Parent=base
 end
+
+local function spray(boot,wind,color)
+	local mist=Instance.new("ParticleEmitter")
+	mist.Texture=wind and "rbxasset://textures/particles/smoke_main.dds" or "rbxasset://textures/particles/sparkles_main.dds"
+	mist.Size=NumberSequence.new(wind and .95 or .28,wind and 1.6 or .06)
+	mist.Color=ColorSequence.new(color,pearl)
+	mist.Transparency=NumberSequence.new(wind and .84 or .25,1)
+	mist.Lifetime=NumberRange.new(.3,.52)
+	mist.Rate=8
+	mist.RotSpeed=NumberRange.new(80,190)
+	mist.Speed=NumberRange.new(1,3)
+	mist.SpreadAngle=Vector2.new(75,75)
+	mist.Parent=boot
+end
+
 return function(rig,d)
 	local old=rig:FindFirstChild("Suit")
-	if old then old:Destroy() end
-	if not d or not D.Forms[d.Form] then return end
-	local suit=Instance.new("Model",rig)
+	if old then
+		if undo[old] then undo[old]() undo[old]=nil end
+		old:Destroy()
+	end
+	if not d or not Data.Forms[d.Form] then return end
+	local head=rig:FindFirstChild("Head")
+	local body=rig:FindFirstChild("UpperTorso") or rig:FindFirstChild("Torso")
+	if not head or not body then return end
+	local waist=rig:FindFirstChild("LowerTorso") or body
+	local r6=body.Name=="Torso"
+	local preview=not rig:FindFirstChildOfClass("Humanoid")
+	local suit=Instance.new("Model")
 	suit.Name="Suit"
-	local function plate(base,size,x,y,z,tint,angle,kind,shape)
-		local p=Instance.new("Part")
-		p.Size=size
-		p.Color=tint
-		p.Material=kind or metal
-		p.Reflectance=kind==light and 0 or (d.Form=="Deluge" and .28 or .09)
+	local bolt=d.Form=="Voltus"
+	local wind=d.Form=="Cyclone"
+	local tide=d.Form=="Deluge"
+	local accent=Data.Colors[d.Color] or Data.Colors[d.Form]
+	local shell=bolt and accent or (wind and pearl or navy)
+	local trim=bolt and gun or (wind and lagoon or alloy)
+	local glow=bolt and electric or (wind and accent or Data.Colors.Ice)
+	local scale=math.clamp(body.Size.X/2,.68,1.2)
+	local height=math.clamp(body.Size.Y/(r6 and 2 or 1.5),.8,1.2)
+	local torsoY=r6 and .31 or 0
+	local function piece(joint,name,size,at,tint,shape,finish)
+		local p=Instance.new(shape=="fin" and "WedgePart" or "Part")
+		p.Name=name
 		p.CanCollide=false
-		p.CanQuery=false
 		p.CanTouch=false
+		p.CanQuery=false
 		p.Massless=true
-		if shape then p.Shape=shape end
-		p.CFrame=base.CFrame*C(x,y,z)*CFrame.Angles(0,0,math.rad(angle or 0))
-		p.Parent=suit
-		local weld=Instance.new("WeldConstraint",p)
-		weld.Part0=base
+		p.CastShadow=finish~=neon
+		p.Material=finish or metal
+		p.Color=tint
+		p.Reflectance=p.Material==metal and (tide and .16 or .07) or 0
+		local f=joint==head and math.clamp(head.Size.Y,.88,1.2) or scale
+		local fy=joint==head and f or height
+		local pos=at.Position
+		local offset=C(pos.X*f,pos.Y*fy,pos.Z*f)*at.Rotation
+		p.Size=size*f
+		if shape=="oval" then
+			-- A sphere SpecialMesh follows all three base dimensions independently.
+			local mesh=Instance.new("SpecialMesh",p)
+			mesh.MeshType=Enum.MeshType.Sphere
+		elseif shape=="disc" then
+			p.Shape=Enum.PartType.Cylinder
+		end
+		p.CFrame=joint.CFrame*offset
+		local weld=Instance.new("Weld",p)
+		weld.Part0=joint
 		weld.Part1=p
+		weld.C0=offset
+		p.Parent=suit
 		return p
 	end
-	local head=rig.Head
-	local body=rig:FindFirstChild("UpperTorso") or rig.Torso
-	local waist=rig:FindFirstChild("LowerTorso") or body
-	local volt,wind=d.Form=="Voltus",d.Form=="Cyclone"
-	local base=volt and dark or (wind and white or sea)
-	local main=D.Colors[d.Color]
-	local glow=volt and blue or (wind and main or D.Colors.Ice)
-	local ball=Enum.PartType.Ball
-	local beltY=waist==body and -.73 or 0
-	plate(waist,V(2.16,.36,1.34),0,beltY,0,dark)
-	plate(waist,V(.72,.46,.23),0,beltY,-.73,silver)
-	plate(waist,V(.4,.4,.16),0,beltY,-.87,main,volt and 45 or 0,light,not volt and ball or nil)
-	plate(body,V(2.13,1.36,1.27),0,0,0,base)
-	plate(head,V(1.56,1.49,1.54),0,0,0,base,0,metal,wind and ball or nil)
-	plate(head,V(1.45,.57,.18),0,.02,-.75,dark)
-	for _,sign in ipairs({-1,1}) do
-		local side=sign==1 and "Right" or "Left"
-		local arm=rig:FindFirstChild(side.."UpperArm") or rig:FindFirstChild(side.." Arm")
-		local fore=rig:FindFirstChild(side.."LowerArm") or arm
-		local leg=rig:FindFirstChild(side.."LowerLeg") or rig:FindFirstChild(side.." Leg")
-		if arm then
-			plate(arm,V(1.1,volt and .54 or .79,1.15),0,.26,0,volt and main or silver,sign*-15)
-			local cuff=plate(fore,V(1.03,.6,1.06),0,fore==arm and -.45 or 0,0,base)
-			plate(fore,V(1.08,.14,1.1),0,fore==arm and -.56 or -.15,0,main,wind and 12 or 0,light)
-			if volt or wind then arc(cuff,1.1,glow,wind) end
-		end
-		if leg then
-			local boot=plate(leg,V(1.04,.86,1.08),0,-.12,0,base)
-			plate(leg,V(1.06,.14,1.12),0,.23,0,main,sign*8,light)
-			if not volt then ring(boot,glow,wind and 1.7 or 1.15) end
-			if wind then arc(boot,.75,blue,true) end
-		end
-		if volt then
-			plate(head,V(.1,.89,.12),sign*.55,.9,0,main,-sign*16,light)
-			plate(head,V(.72,.15,.12),sign*.33,.06,-.88,main,sign*24,light)
-			plate(head,V(.38,.09,.1),sign*.39,-.04,-.89,blue,-sign*37,light)
-			plate(body,V(.83,.32,.12),sign*.66,.29,-.69,main,sign*28)
-			if arm then
-				plate(arm,V(.22,.92,.45),sign*.27,.65,0,main,-sign*36)
-				plate(arm,V(.14,.56,.32),sign*.42,.55,-.3,blue,-sign*53,light)
-			end
-		elseif wind then
-			for i=1,3 do plate(head,V(.36,.06,.2),sign*.66,.1-i*.1,-.51,main,sign*22) end
-			local scarf=plate(body,V(.48,2.05,.15),sign*.64,-.35,1.03,main,sign*32,Enum.Material.Glass)
-			scarf.Transparency=.46
-		else
-			for i=1,3 do
-				plate(head,V(.15,.07,.48),sign*.79,.23-i*.15,0,silver,12)
-				plate(body,V(.83,.27,.22),sign*.68,.7-i*.34,-.68,silver,sign*13)
-				if arm then plate(arm,V(1.18,.24,1.21),0,.79-i*.22,0,i==1 and silver or sea,sign*-14) end
-			end
-			plate(head,V(.15,1.19,1.5),sign*.76,0,0,silver)
-		end
+	local function oval(j,name,x,y,z,w,h,depth,color,angle,finish)
+		return piece(j,name,V(w,h,depth),C(x,y,z)*rot(0,0,angle or 0),color,"oval",finish)
 	end
-	if volt then
-		local brow=plate(head,V(.15,.17,.12),0,.07,-.9,blue,45,light)
-		arc(brow,1.28,blue,false)
-		plate(body,V(.22,.72,.13),0,.27,-.81,blue,-34,light)
-		plate(body,V(.52,.15,.14),0,0,-.82,blue,8,light)
-		plate(body,V(.2,.75,.13),0,-.28,-.81,blue,-34,light)
-	elseif wind then
-		-- Segmented spiral visor and curved chest bands.
-		for i=1,14 do
-			local t=i*.52
-			local r=.045+i*.018
-			plate(head,V(.065,r*.62,.08),math.cos(t)*r,math.sin(t)*r,-.89,main,math.deg(t),light)
-		end
-		for i=-3,3 do
-			plate(body,V(.36,.24,.1),i*.29,math.sin(i*.65)*.3,-.7,main,math.cos(i*.65)*34,light)
-		end
-		plate(body,V(2.19,.22,1.36),0,-.29,0,dark,11)
+	-- X is the narrow edge of a native wedge. Turn it toward the viewer,
+	-- then sweep around the face plane to produce mirrored tapered blades.
+	local function blade(j,name,s,x,y,z,w,h,depth,tint,angle,finish)
+		return piece(j,name,V(depth,h,w),C(s*x,y,z)*rot(0,0,s*angle)*rot(0,90*s,0),tint,"fin",finish)
+	end
+	local function lens(j,name,x,y,z,r,color,finish)
+		return piece(j,name,V(.09,r,r),C(x,y,z)*rot(0,90,0),color,"disc",finish)
+	end
+	local function chest(name,y,w,h,depth,color)
+		return oval(body,name,0,y+torsoY,0,w,h,depth,color)
+	end
+
+	-- Flexible pressure suit under a tapered breastplate, collar and spine.
+	chest("Core lining",-.08,1.84,1.88,1.03,carbon)
+	chest("Clavicle",.31,2.11,1.07,1.17,trim)
+	chest("Cuirass",.2,2.04,1.12,1.31,bolt and gun or shell)
+	chest("Seal",.69,1.12,.42,1.05,ink)
+	for i=1,2 do
+		oval(body,"Abdominal lamella",0,torsoY-.16-.18*i,-.31,1.42-i*.09,.38,.47,i==1 and gun or carbon)
+	end
+	oval(body,"Spinal pack",0,torsoY+.07,.52,1.25,1.31,.43,carbon)
+	lens(body,"Rear turbine",0,torsoY+.24,.74,.57,trim)
+	lens(body,"Rear aperture",0,torsoY+.24,.8,.39,ink)
+	lens(body,"Rear lamp",0,torsoY+.24,.85,.27,glow,neon)
+
+	-- The belt has a mechanical bezel, black recess and distinct ignition key.
+	local by=waist==body and (r6 and -.53 or -.78) or .06
+	oval(waist,"Hip guard",0,by-.2,0,1.71,.81,1.03,carbon)
+	piece(waist,"Driver band",V(1.87,.31,1.14),C(0,by,0),ink)
+	lens(waist,"Clutch",0,by,-.59,.65,alloy)
+	lens(waist,"Driver",0,by,-.66,.53,ink)
+	lens(waist,"Charge",0,by,-.72,.39,accent,neon)
+	if bolt then
+		piece(waist,"Key",V(.095,.31,.06),C(0,by,-.79)*rot(0,0,-30),ink)
 	else
-		for i=-4,4 do
-			plate(head,V(.072,.53-.08*(i%3),.1),i*.15,.03,-.9,glow,-7,light)
-		end
-		plate(body,V(.5,.5,.14),0,.1,-.85,main,45,light)
-		plate(body,V(.68,.62,.22),0,-.11,-.86,glow,0,light,ball)
-		for i=1,6 do
-			plate(body,V(.085,.13,.06),i*.29-1,.46-(i%3)*.38,-.82,glow,0,Enum.Material.Glass,ball)
+		lens(waist,"Iris",0,by,-.77,.23,trim)
+		lens(waist,"Pilot",0,by,-.82,.12,pearl,neon)
+	end
+
+	-- Continuous dome, inset dark face, separate respirator and ear couplings.
+	oval(head,"Crown",0,.08,.025,1.42,1.49,1.43,shell)
+	oval(head,"Visor gasket",0,.015,-.24,1.47,1.12,1.16,ink,0,matte)
+	oval(head,"Mandible",0,-.37,-.38,.89,.64,.72,gun)
+	oval(head,"Mouth vent",0,-.38,-.67,.52,.33,.24,ink)
+	for i=0,2 do
+		piece(head,"Respirator",V(.38-i*.055,.038,.055),C(0,-.29-.085*i,-.782),i==0 and glow or alloy)
+	end
+	for _,s in ipairs({-1,1}) do
+		piece(head,"Comm unit",V(.17,.52,.52),C(.69*s,-.08,.04),trim,"disc")
+		piece(head,"Comm lamp",V(.06,.29,.29),C(.79*s,-.08,.04),glow,"disc",neon)
+		blade(head,"Cheek",s,.41,-.32,-.596,.54,.25,.15,shell,54)
+		blade(head,"Temple",s,.48,.34,-.55,.63,.22,.17,shell,21)
+		blade(waist,"Belt catch",s,.55,by,-.59,.5,.22,.12,trim,0)
+		blade(body,"Back vane",s,.66,torsoY+.21,.55,.76,.27,.21,shell,27)
+		oval(body,"Pectoral",s*.49,torsoY+.24,-.43,1.12,.71,.56,shell,s*19)
+		blade(body,"Chest sweep",s,.54,torsoY+.12,-.68,.89,.2,.085,trim,21)
+		blade(body,"Chest light",s,.55,torsoY+.08,-.733,.72,.065,.045,glow,21,neon)
+		if bolt then
+			blade(head,"Storm horn",s,.48,.75,-.36,1.12,.21,.16,shell,-120)
+			blade(head,"Rod conductor",s,.41,.63,-.46,.74,.07,.06,glow,-120,neon)
+			blade(head,"Lightning eye",s,.34,.07,-.785,.61,.28,.1,accent,22,neon)
+			blade(head,"Fork",s,.37,-.018,-.823,.42,.11,.065,glow,-12,neon)
+		elseif wind then
+			blade(head,"Vent",s,.62,.09,-.48,.52,.16,.11,lagoon,27)
+			oval(head,"Cyclone lens",s*.32,.078,-.681,.78,.29,.24,accent,s*21,neon)
+			blade(head,"Slipstream",s,.24,.57,.04,.76,.31,.19,pearl,62)
+		else
+			for i=0,2 do
+				blade(head,"Gill",s,.61,-.14-i*.1,-.35,.35,.09,.09,alloy,37)
+				piece(head,"Rain slit",V(.064,.47-i*.073,.067),C(s*(.12+.145*i),.049,-.82+i*.038)*rot(0,-s*12,-s*12),glow,nil,neon)
+			end
+			blade(head,"Brow",s,.29,.33,-.72,.72,.15,.14,alloy,10)
 		end
 	end
+	if bolt then
+		-- Two opposed triangular strokes share a blue conductive core.
+		blade(body,"Thunder crest",1,.03,torsoY+.34,-.8,.59,.28,.1,glow,-127,neon)
+		blade(body,"Thunder crest",-1,.03,torsoY-.07,-.8,.59,.28,.1,glow,53,neon)
+		blade(head,"Forehead",1,0,.42,-.684,.44,.17,.09,gun,90)
+	elseif wind then
+		lens(head,"Hurricane iris",0,.073,-.83,.38,lagoon)
+		lens(head,"Eye wall",0,.073,-.886,.28,accent,neon)
+		lens(head,"Eye",0,.073,-.936,.15,ink)
+		lens(body,"Cyclone",0,torsoY+.19,-.74,.46,lagoon)
+		for i=0,2 do
+			local t=rot(0,0,i*120)
+			piece(body,"Vortex blade",V(.06,.12,.27),C(0,torsoY+.19,-.81)*t*C(0,.112,0)*rot(0,90,0),accent,"fin",neon)
+		end
+		-- Pair of tapering tails sweep to one side behind the left shoulder.
+		chest("Scarf",.641,1.31,.37,1.24,lagoon)
+		for i=1,2 do
+			local tail=piece(body,"Chiffon",V(.12,.49,2.6-i*.35),C(-.93,torsoY+.65-.3*i,1.23)*rot(16*i,-46,0),accent,"fin",matte)
+			tail.Transparency=.33
+		end
+	else
+		oval(body,"Pearl setting",0,torsoY+.14,-.69,.65,.83,.31,alloy)
+		piece(body,"Drop apex",V(.32,.32,.07),C(0,torsoY+.28,-.875)*rot(0,0,45),glow,nil,neon)
+		oval(body,"Drop",0,torsoY+.08,-.85,.45,.46,.22,glow,0,neon)
+		oval(body,"Caustic",-.1,torsoY+.12,-.96,.077,.13,.036,pearl,-27,neon)
+	end
+
+	-- Split the limb plates at the actual elbows, knees and ankles. Legacy
+	-- one-piece limbs and short mannequins use the same local offsets.
+	for _,s in ipairs({-1,1}) do
+		local side=s>0 and "Right" or "Left"
+		local function get(suffix) return rig:FindFirstChild(side..suffix) end
+		local arm=get("UpperArm") or get(" Arm")
+		local fore=get("LowerArm") or arm
+		local hand=get("Hand") or fore
+		local shin=get("LowerLeg") or get(" Leg")
+		local thigh=get("UpperLeg") or shin
+		local foot=get("Foot") or shin
+		if arm then
+			local ay=arm==fore and .48 or 0
+			local fy=arm==fore and -.436 or 0
+			local hy=hand==fore and fy-.49 or 0
+			oval(arm,"Bicep",0,ay,0,.87,1.4,.88,carbon)
+			local bulk=tide and 1.38 or (bolt and 1.19 or 1.08)
+			oval(arm,"Pauldron",s*.045,ay+.29,0,bulk,.91,1.15,shell,-s*18)
+			blade(arm,"Pauldron rim",s,.1,ay+.28,-.5,.89,.19,.13,trim,-20)
+			if bolt then
+				blade(arm,"Storm lance",s,.42,ay+.76,0,1.21,.38,.41,shell,-132)
+				blade(arm,"Conductor",s,.59,ay+.58,-.12,.8,.15,.18,glow,-146,neon)
+			elseif tide then
+				oval(arm,"Breaker",s*.066,ay+.51,.02,1.31,.58,1.2,alloy,-s*16)
+				oval(arm,"Tide edge",s*.06,ay+.08,0,1.23,.4,1.09,accent,-s*20)
+			else
+				blade(arm,"Wing",s,.28,ay+.5,0,1.06,.32,.58,accent,-151)
+			end
+			local cuff=oval(fore,"Vambrace",0,fy,0,tide and 1.04 or .88,1.32,.96,shell)
+			oval(fore,"Wrist seal",0,fy-.29,0,.87,.28,.92,trim)
+			blade(fore,"Grille",s,.065,fy,-.442,.61,.16,.09,glow,56,neon)
+			oval(hand,"Gauntlet",0,hy,-.037,.79,.686,.88,carbon)
+			oval(hand,"Knuckles",0,hy,-.348,.673,.39,.37,trim)
+			if not preview and not tide then wake(cuff,wind,glow) end
+		end
+		if shin then
+			local ty=thigh==shin and .48 or 0
+			local sy=thigh==shin and -.4 or 0
+			local fy=foot==shin and sy-.44 or 0
+			oval(thigh,"Thigh",0,ty,0,.95,1.52,.98,carbon)
+			oval(thigh,"Tasset",s*.32,ty+.15,0,.46,.88,.92,trim,s*6)
+			oval(shin,"Greave",0,sy,0,.94,1.46,1,shell)
+			oval(shin,"Knee",0,sy+.37,-.34,.79,.68,.51,trim)
+			blade(shin,"Knee slash",s,0,sy+.365,-.603,.52,.11,.072,glow,18,neon)
+			local boot=oval(foot,"Sabatons",0,fy,-.126,.98,.66,1.42,carbon)
+			oval(foot,"Toe cap",0,fy+.071,-.445,.92,.414,.79,shell)
+			if not preview and not bolt then spray(boot,wind,glow) end
+		end
+	end
+	undo[suit]=cover(rig,suit)
+	suit.Destroying:Connect(function()
+		local restore=undo[suit]
+		if restore then restore() undo[suit]=nil end
+	end)
+	suit.Parent=rig
 end

@@ -21,6 +21,9 @@
         "RiderData": {
           "$path": "Shared/RiderData.module.lua"
         },
+        "StormIcons": {
+          "$path": "Shared/StormIcons.lua"
+        },
         "Zones": {
           "$path": "Shared/Zones.module.lua"
         }
@@ -28,6 +31,9 @@
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
+      "BattleArt": {
+        "$path": "Server/BattleArt.lua"
+      },
       "Belts": {
         "$path": "Server/Belts.lua"
       },
@@ -39,6 +45,9 @@
       },
       "Melee": {
         "$path": "Server/Melee.lua"
+      },
+      "Observatory": {
+        "$path": "Server/Observatory.lua"
       },
       "Profiles": {
         "$path": "Server/Profiles.lua"
@@ -65,6 +74,9 @@
         },
         "Motion": {
           "$path": "Client/Motion.client.lua"
+        },
+        "Reactor": {
+          "$path": "Client/Reactor.client.lua"
         }
       },
       "StarterCharacterScripts": {
