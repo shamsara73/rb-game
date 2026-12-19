@@ -15,6 +15,27 @@ def add(parent, kind, name):
 
 workspace = add(root, "Workspace", "Workspace")
 ET.SubElement(workspace.find("Properties"), "bool", name="StreamingEnabled").text = "false"
+# Studio loads these before any scripts. Roblox XML serializes Size as "size".
+def platform(kind, name, xyz, size):
+    props = add(workspace,kind,name).find("Properties")
+    for key in ("Anchored","CanCollide"):
+        ET.SubElement(props,"bool",name=key).text="true"
+    dim=ET.SubElement(props,"Vector3",name="size")
+    cf=ET.SubElement(props,"CoordinateFrame",name="CFrame")
+    for axis,pos,length in zip("XYZ",xyz,size):
+        ET.SubElement(dim,axis).text=str(length)
+        ET.SubElement(cf,axis).text=str(pos)
+    for i in range(3):
+        for j in range(3):
+            ET.SubElement(cf,f"R{i}{j}").text=str(int(i==j))
+    return props
+
+platform("Part","LobbyFloor",(0,-1,0),(132,2,132))
+spawn=platform("SpawnLocation","ShopSpawn",(23,.1,13),(10,.2,10))
+for flag in ("Neutral","Enabled"):
+    ET.SubElement(spawn,"bool",name=flag).text="true"
+ET.SubElement(spawn,"int",name="Duration").text="0"
+ET.SubElement(spawn,"float",name="Transparency").text="1"
 tree = {"$className":"DataModel", "Workspace":{"$className":"Workspace","$properties":{"StreamingEnabled":False}}}
 services = {}
 for folder, service, container in [

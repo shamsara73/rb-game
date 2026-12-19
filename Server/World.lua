@@ -34,8 +34,14 @@ local function sign(p,title)
 	t.Parent=gui
 	return t
 end
-local function room(parent,o,tint)
-	part(parent,o-V(0,1,0),V(132,2,132),dark)
+local function room(parent,o,tint,floor)
+	-- The standalone place already has collision before server scripts run.
+	if not floor then
+		floor=part(parent,o-V(0,1,0),V(132,2,132),dark)
+	else
+		floor.Color=dark
+		floor.Material=Enum.Material.Slate
+	end
 	for _,s in ipairs({-1,1}) do
 		for _,axis in ipairs({V(1,0,0),V(0,0,1)}) do
 			local edge=o+axis*65*s
@@ -56,7 +62,7 @@ local function terminal(area,action,pos,label,tint)
 	prompt.Parent=p
 	table.insert(W.Stations,{area,action,p,prompt})
 end
-room(workspace,V.zero,cyan)
+room(workspace,V(0,0,0),cyan,workspace:FindFirstChild("LobbyFloor"))
 room(workspace,V(0,0,-220),cyan)
 room(workspace,V(0,0,220),gold)
 terminal("Lobby","Customize",V(-23,3,5),"01   /   FITTING",cyan)

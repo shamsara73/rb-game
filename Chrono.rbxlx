@@ -1,4 +1,4 @@
-<roblox version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties></Item><Item class="ReplicatedStorage" referent="RBX1"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX2"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX3"><Properties><string name="Name">Armor</string><ProtectedString name="Source">-- Local-space plating on both preview and live rigs. No collidable cosmetics.
+<roblox version="4"><External>null</External><External>nil</External><Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string><bool name="StreamingEnabled">false</bool></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">LobbyFloor</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><Vector3 name="size"><X>132</X><Y>2</Y><Z>132</Z></Vector3><CoordinateFrame name="CFrame"><X>0</X><Y>-1</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame></Properties></Item><Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">ShopSpawn</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><Vector3 name="size"><X>10</X><Y>0.2</Y><Z>10</Z></Vector3><CoordinateFrame name="CFrame"><X>23</X><Y>0.1</Y><Z>13</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><bool name="Neutral">true</bool><bool name="Enabled">true</bool><int name="Duration">0</int><float name="Transparency">1</float></Properties></Item></Item><Item class="ReplicatedStorage" referent="RBX3"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX4"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">Armor</string><ProtectedString name="Source">-- Local-space plating on both preview and live rigs. No collidable cosmetics.
 local D=require(script.Parent.RiderData)
 local V,C=Vector3.new,CFrame.new
 local rgb=Color3.fromRGB
@@ -148,12 +148,12 @@ return function(rig,d)
 		end
 	end
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">EnemyStats</string><ProtectedString name="Source">-- Base attributes before zone scaling.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">EnemyStats</string><ProtectedString name="Source">-- Base attributes before zone scaling.
 return {
 	Drone={HP=50,Speed=11,Damage=9,Interval=1.45},
 	Warden={HP=320,Speed=14,Damage=22,Interval=1.15},
 }
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">RiderData</string><ProtectedString name="Source">-- HP, movement speed, base strike. All belts use the Duel profile in PvP.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">RiderData</string><ProtectedString name="Source">-- HP, movement speed, base strike. All belts use the Duel profile in PvP.
 local rgb=Color3.fromRGB
 return {
 	Forms={Voltus={155,24,20},Cyclone={135,29,17},Deluge={205,19,16}},
@@ -169,13 +169,13 @@ return {
 	Cooldowns={Strike=.38,Kick=10,Dodge=2,T=15},
 	KickPower=3,Combo={1,1.15,1.6},Animations={},
 }
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Zones</string><ProtectedString name="Source">-- Each count is a wave. A single Warden follows the last count.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Zones</string><ProtectedString name="Source">-- Each count is a wave. A single Warden follows the last count.
 return {
 	["City Ruins"]={Rank=1,Level=1,Coins=75,XP=60,Waves={2,3},Tint=Color3.fromRGB(90,168,255)},
 	["Desert Wasteland"]={Rank=2,Level=3,Coins=125,XP=100,Waves={3,4},Tint=Color3.fromRGB(255,164,70)},
 	["Cyber Forest"]={Rank=3,Level=6,Coins=200,XP=150,Waves={3,4,5},Tint=Color3.fromRGB(42,255,162)},
 }
-</ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX7"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Belts</string><ProtectedString name="Source">-- No yielding between the balance check and the completed purchase.
+</ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX9"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Belts</string><ProtectedString name="Source">-- No yielding between the balance check and the completed purchase.
 local B={}
 function B.migrate(d)
 	if not d.BeltGrant then
@@ -204,7 +204,7 @@ function B.ready(d,catalog)
 	return d.Owned[d.Belt]==true and d.Belt==d.Form and catalog.Items[d.Belt]~=nil
 end
 return B
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX9"><Properties><string name="Name">GameManager</string><ProtectedString name="Source">-- Central authority for character lifecycle, travel, inventory and combat.
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX11"><Properties><string name="Name">GameManager</string><ProtectedString name="Source">-- Central authority for character lifecycle, travel, inventory and combat.
 local impulse=require(script.Parent.Impulse)
 local S=require(script.Parent.Session)
 local Melee=require(script.Parent.Melee)
@@ -407,7 +407,7 @@ while task.wait(.25) do
 	end
 	W.Board.Text=table.concat(lines,"\n")
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">Impulse</string><ProtectedString name="Source">-- Horizontal constraint preserves gravity and collision response. Supersede an
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Impulse</string><ProtectedString name="Source">-- Horizontal constraint preserves gravity and collision response. Supersede an
 -- existing lunge on stagger, then release control to normal Humanoid movement.
 return function(root,velocity,duration)
 	local old=root:FindFirstChild("ChronoDrive")
@@ -426,7 +426,7 @@ return function(root,velocity,duration)
 	drive.Parent=attachment
 	game:GetService("Debris"):AddItem(attachment,duration)
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">Melee</string><ProtectedString name="Source">-- Commit attacks before impact. Only a live attacker in the original match can connect.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">Melee</string><ProtectedString name="Source">-- Commit attacks before impact. Only a live attacker in the original match can connect.
 local impulse=require(script.Parent.Impulse)
 local S=require(script.Parent.Session)
 local D=S.Data
@@ -505,7 +505,7 @@ function M.attack(p,r,key,now)
 	end)
 end
 return M
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">Profiles</string><ProtectedString name="Source">-- One renewable lease per user. Studio never writes production keys.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Profiles</string><ProtectedString name="Source">-- One renewable lease per user. Studio never writes production keys.
 local Belts=require(script.Parent.Belts)
 local studio=game:GetService("RunService"):IsStudio()
 local db
@@ -550,7 +550,7 @@ function profiles.save(r,closing)
 	return transact(r,false,closing)
 end
 return profiles
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX13"><Properties><string name="Name">PvPHandler</string><ProtectedString name="Source">-- Revalidate both occupants every tick. A changed pair restarts the countdown.
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX15"><Properties><string name="Name">PvPHandler</string><ProtectedString name="Source">-- Revalidate both occupants every tick. A changed pair restarts the countdown.
 local S=require(script.Parent.Session)
 local function occupant(i)
 	local pad=S.World.Pads[i]
@@ -606,7 +606,7 @@ while task.wait(.1) do
 		end
 	end
 end
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">Session</string><ProtectedString name="Source">-- Only server scripts share mutable session state.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">Session</string><ProtectedString name="Source">-- Only server scripts share mutable session state.
 local W=require(script.Parent.World)
 local S={Players={},World=W,Duels={},Start=Instance.new("BindableEvent")}
 local shared=game.ReplicatedStorage.Shared
@@ -666,7 +666,7 @@ function S.leave(p,msg)
 	S.Net:FireClient(p,"Notice",msg)
 end
 return S
-</ProtectedString></Properties></Item><Item class="Script" referent="RBX15"><Properties><string name="Name">WaveManager</string><ProtectedString name="Source">-- Server-owned drone rigs. Direct pursuit on clear ground, paths around cover.
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX17"><Properties><string name="Name">WaveManager</string><ProtectedString name="Source">-- Server-owned drone rigs. Direct pursuit on clear ground, paths around cover.
 local S=require(script.Parent.Session)
 local Melee=require(script.Parent.Melee)
 local stats=require(game.ReplicatedStorage.Shared.EnemyStats)
@@ -798,7 +798,7 @@ S.Start.Event:Connect(function(p,key)
 	d.XP=d.XP+z.XP
 	S.leave(p,"Cleared!  +"..z.Coins.." CC   +"..z.XP.." XP")
 end)
-</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">World</string><ProtectedString name="Source">-- All coordinates are local to a single place. Arenas have solid boundaries.
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">World</string><ProtectedString name="Source">-- All coordinates are local to a single place. Arenas have solid boundaries.
 local zones=require(game.ReplicatedStorage.Shared.Zones)
 local V=Vector3.new
 local dark=Color3.fromRGB(19,25,42)
@@ -834,8 +834,14 @@ local function sign(p,title)
 	t.Parent=gui
 	return t
 end
-local function room(parent,o,tint)
-	part(parent,o-V(0,1,0),V(132,2,132),dark)
+local function room(parent,o,tint,floor)
+	-- The standalone place already has collision before server scripts run.
+	if not floor then
+		floor=part(parent,o-V(0,1,0),V(132,2,132),dark)
+	else
+		floor.Color=dark
+		floor.Material=Enum.Material.Slate
+	end
 	for _,s in ipairs({-1,1}) do
 		for _,axis in ipairs({V(1,0,0),V(0,0,1)}) do
 			local edge=o+axis*65*s
@@ -856,7 +862,7 @@ local function terminal(area,action,pos,label,tint)
 	prompt.Parent=p
 	table.insert(W.Stations,{area,action,p,prompt})
 end
-room(workspace,V.zero,cyan)
+room(workspace,V(0,0,0),cyan,workspace:FindFirstChild("LobbyFloor"))
 room(workspace,V(0,0,-220),cyan)
 room(workspace,V(0,0,220),gold)
 terminal("Lobby","Customize",V(-23,3,5),"01   /   FITTING",cyan)
@@ -901,7 +907,7 @@ function W.arena(zone)
 	end}
 end
 return W
-</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX17"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX18"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX19"><Properties><string name="Name">CustomizationGUI</string><ProtectedString name="Source">-- One persistent HUD. Server snapshots alone update purchases and equips.
+</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX19"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX20"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX21"><Properties><string name="Name">CustomizationGUI</string><ProtectedString name="Source">-- One persistent HUD. Server snapshots alone update purchases and equips.
 local player=game.Players.LocalPlayer
 local rs=game.ReplicatedStorage
 local net=rs:WaitForChild("Chrono")
@@ -1116,7 +1122,7 @@ while task.wait(.15) do
 		end
 	end
 end
-</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX20"><Properties><string name="Name">Motion</string><ProtectedString name="Source">-- Additive poses over the default Animator. Restore the previous pose before
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX22"><Properties><string name="Name">Motion</string><ProtectedString name="Source">-- Additive poses over the default Animator. Restore the previous pose before
 -- each animation evaluation to avoid accumulating transforms on idle joints.
 local Run=game:GetService("RunService")
 local input=game:GetService("UserInputService")
@@ -1320,5 +1326,5 @@ Run:BindToRenderStep("ChronoFocus",Enum.RenderPriority.Camera.Value+1,function(d
 		shake=shake*math.exp(-19*dt)
 	end
 end)
-</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX21"><Properties><string name="Name">StarterCharacterScripts</string></Properties><Item class="Script" referent="RBX22"><Properties><string name="Name">Health</string><ProtectedString name="Source">-- Disable automatic regeneration during timed duels and waves.
+</ProtectedString></Properties></Item></Item><Item class="StarterCharacterScripts" referent="RBX23"><Properties><string name="Name">StarterCharacterScripts</string></Properties><Item class="Script" referent="RBX24"><Properties><string name="Name">Health</string><ProtectedString name="Source">-- Disable automatic regeneration during timed duels and waves.
 </ProtectedString></Properties></Item></Item></Item></roblox>
