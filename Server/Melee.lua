@@ -27,10 +27,10 @@ function M.attack(p,r,key,now)
 		r.chainEnd=now+.96
 		stage=r.chain
 	end
-	local wind=({.1,.13,.2,.31})[stage]
+	local fx=stage==4 and "Kick" or "Strike"..stage
+	local wind,recovery=table.unpack(D.Beats[fx])
 	local power=({5,8,34,48})[stage]
 	local range=({6.5,6.8,7.5,9})[stage]
-	local recovery=({.38,.4,.64,.82})[stage]
 	r.next.lock=now+recovery
 	-- Dodge-cancel light recovery after contact. Heavy strikes are committed.
 	if stage<=2 then r.next.cancel=now+wind+.06 end
@@ -65,7 +65,6 @@ function M.attack(p,r,key,now)
 	local st=r.suited and (a.zone and D.Forms[r.data.Form] or D.Duel) or D.Civilian
 	local damage=st[3]*(D.Combo[stage] or D.KickPower)*(counter and 1.5 or 1)
 	if a.zone then damage=damage*(1+math.min(20,math.floor(r.data.XP/100))*.05) end
-	local fx=stage==4 and "Kick" or "Strike"..stage
 	S.Net:FireAllClients("FX",p,fx,r.data.Color,nil,focus)
 	-- Schedule the damage independently of the optional movement constraint.
 	task.delay(wind,function()

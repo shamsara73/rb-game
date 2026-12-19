@@ -5,6 +5,7 @@ local input=game:GetService("UserInputService")
 local rs=game.ReplicatedStorage
 local net=rs:WaitForChild("Chrono")
 local D=require(rs.Shared.RiderData)
+local fight=require(rs.Shared.FightMotion)
 local zones=require(rs.Shared.Zones)
 local me=game.Players.LocalPlayer
 local debris=game:GetService("Debris")
@@ -54,10 +55,141 @@ local function pose(c,key,duration,form)
 	end
 	poses[c]={form=form,joints=joints,key=key,start=os.clock(),duration=duration}
 end
+-- Keep one joint map per visible combatant. Motor6D axes differ between
+-- R6 and R15, so convert from body space using the rest joint orientation.
+local fighters={}
+local assist,assistEnd
+local function rigFor(c)
+	local r=fighters[c]
+	if r then return r end
+	local parts={}
+	for _,j in ipairs(c:GetDescendants()) do
+		if j:IsA("Motor6D") and j.Part1 then parts[j.Part1.Name]=j end
+	end
+	local classic=parts.Torso~=nil
+	local joints={
+		Root=parts.LowerTorso or parts.Torso,Waist=parts.UpperTorso,Head=parts.Head,
+		RA=parts.RightUpperArm or parts["Right Arm"],LA=parts.LeftUpperArm or parts["Left Arm"],
+		RE=parts.RightLowerArm,LE=parts.LeftLowerArm,
+		RH=parts.RightUpperLeg or parts["Right Leg"],LH=parts.LeftUpperLeg or parts["Left Leg"],
+		RK=parts.RightLowerLeg,LK=parts.LeftLowerLeg,RF=parts.RightFoot,LF=parts.LeftFoot,
+	}
+	r={joints=joints,classic=classic,weight=0,previous={},blend={},side=0,forward=0}
+	fighters[c]=r
+	return r
+end
+local function ribbon(c,key,color,contact)
+	local name=key=="Kick" and "RightFoot" or key=="Strike2" and "LeftHand" or "RightHand"
+	local limb=c:FindFirstChild(name) or c:FindFirstChild(key=="Kick" and "Right Leg" or key=="Strike2" and "Left Arm" or "Right Arm")
+	if not limb then return end
+	local a=Instance.new("Attachment",limb)
+	local b=Instance.new("Attachment",limb)
+	a.Position=V(0,-limb.Size.Y*.47,0)
+	b.Position=V(0,limb.Size.Y*.17,0)
+	local trail=Instance.new("Trail")
+	trail.Attachment0=a
+	trail.Attachment1=b
+	trail.FaceCamera=true
+	trail.LightEmission=.9
+	trail.Color=ColorSequence.new(Color3.new(1,1,1),color)
+	trail.Transparency=NumberSequence.new(.17,1)
+	trail.WidthScale=NumberSequence.new(1,0)
+	trail.Lifetime=key=="Kick" and .145 or .092
+	trail.MinLength=.055
+	trail.Enabled=false
+	trail.Parent=limb
+	task.delay(contact*.46,function() if trail.Parent then trail.Enabled=true end end)
+	task.delay(contact+.058,function() if trail.Parent then trail.Enabled=false end end)
+	for _,item in ipairs({a,b,trail}) do debris:AddItem(item,contact+.32) end
+end
+local function playCombat(c,key,color)
+	local state=rigFor(c)
+	state.blend=table.clone(state.previous)
+	state.key=key
+	state.start=os.clock()
+	state.duration=key=="Dodge" and .46 or D.Beats[key][2]
+	poses[c]=nil
+	if D.Beats[key] then ribbon(c,key,D.Colors[color] or D.Colors.Ice,D.Beats[key][1]) end
+end
+local rad=math.rad
+local function sampleRig(c,r,root,dt,now)
+	local localVelocity=root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity)
+	local smooth=1-math.exp(-16*dt)
+	r.forward=r.forward+(math.clamp(-localVelocity.Z/20,-1,1)-r.forward)*smooth
+	r.side=r.side+(math.clamp(localVelocity.X/20,-1,1)-r.side)*smooth
+	local elapsed=now-(r.start or 0)
+	if elapsed>=(r.duration or 0) then r.key=nil end
+	local cross=math.min(1,elapsed/.042)
+	local sinceHit=now-(r.hit or -1)
+	local recoil=math.max(0,1-sinceHit/.26)^2*math.min(1,sinceHit/.038)*(r.power or 0)
+	local stride=math.min(1,math.abs(r.side)+math.abs(r.forward))
+	local function apply(slot,x,y,z,dx,dy,dz)
+		local j=r.joints[slot]
+		if not j or not j.Parent then return end
+		local leg=slot=="RH" or slot=="LH" or slot=="RK" or slot=="LK" or slot=="RF" or slot=="LF"
+		if slot=="Root" then
+			if r.classic then
+				x=x+.41*(-5-10*r.forward+1.6*math.sin(now*3.6))
+				y=y*2.25
+			end
+			x=x+recoil*18
+		elseif slot=="Waist" then x=x+recoil*17
+		elseif slot=="Head" then x=x+recoil*14
+		elseif r.classic and (slot=="RA" or slot=="LA") then x=x+11 end
+		local basis=j.C0.Rotation
+		local wanted=basis:Inverse()*CFrame.new(dx or 0,dy or 0,dz or 0)*A(rad(x),rad(y),rad(z))*basis
+		if cross<1 and r.blend[slot] then wanted=r.blend[slot]:Lerp(wanted,cross) end
+		r.previous[slot]=wanted
+		local base=j.Transform
+		restore[j]=base
+		local w=r.weight
+		if leg then
+			local plant=r.key and math.min(1,math.sin(math.pi*math.clamp(elapsed/r.duration,0,1))*1.42) or 0
+			w=w*(1-stride*.96*(1-plant))
+		end
+		j.Transform=base:Lerp(wanted,w)
+	end
+	fight.sample(apply,r.key,elapsed,D.Beats,now,r.forward,r.side)
+end
+local function mixCombat(dt)
+	local now=os.clock()
+	local camera=workspace.CurrentCamera
+	if not camera then return end
+	for _,p in ipairs(game.Players:GetPlayers()) do
+		local c=p.Character
+		local area=p:GetAttribute("Area")
+		local root=c and c:FindFirstChild("HumanoidRootPart")
+		local near=root and (root.Position-camera.CFrame.Position).Magnitude<115
+		local active=near and (area=="Zone" or area=="Duel") and not poses[c]
+		if active and not fighters[c] then rigFor(c) end
+		local r=c and fighters[c]
+		if r then
+			r.weight=math.clamp(r.weight+(active and 1 or -1)*dt*8,0,1)
+			if not near or not r.joints.Root or r.weight==0 then fighters[c]=nil
+			elseif not poses[c] then sampleRig(c,r,root,dt,now) end
+		end
+	end
+	for c in pairs(fighters) do if not c.Parent then fighters[c]=nil end end
+end
 local shake=0
 net.OnClientEvent:Connect(function(op,p,key,color,form,focus)
 	local cam=workspace.CurrentCamera
 	if op=="Hit" and p and p.Parent and (cam.CFrame.Position-p.Position).Magnitude<100 then
+		-- A short contact flash stays attached to the moving victim.
+		local flash=Instance.new("Highlight")
+		flash.Adornee=p.Parent
+		flash.DepthMode=Enum.HighlightDepthMode.Occluded
+		flash.OutlineTransparency=1
+		flash.FillColor=key>20 and D.Colors.Gold or Color3.new(1,1,1)
+		flash.FillTransparency=.52
+		flash.Parent=p.Parent
+		game:GetService("TweenService"):Create(flash,TweenInfo.new(.115),{FillTransparency=1}):Play()
+		debris:AddItem(flash,.13)
+		local victim=fighters[p.Parent]
+		if victim then
+			victim.hit=os.clock()
+			victim.power=key>20 and 1 or .46
+		end
 		burst(p,D.Colors.Gold,key>20 and 32 or 12)
 		sound(p,"collide.wav",key>20 and .65 or 1.4)
 		if (cam.CFrame.Position-p.Position).Magnitude<24 then shake=key>20 and .32 or .12 end
@@ -66,11 +198,15 @@ net.OnClientEvent:Connect(function(op,p,key,color,form,focus)
 		local root=c and c:FindFirstChild("HumanoidRootPart")
 		if not root or (cam.CFrame.Position-root.Position).Magnitude>150 then return end
 		if p==me and focus and focus.Parent then
-			local d=(focus.Position-root.Position)*V(1,0,1)
-			if d.Magnitude>.05 then root.CFrame=CFrame.lookAt(root.Position,root.Position+d) end
+			assist=focus
+			assistEnd=os.clock()+.13
 		end
-		local durations={T=.8,Strike1=.33,Strike2=.37,Strike3=.56,Kick=.74,Wave=1.5,Dodge=.46}
-		pose(c,key,durations[key],form)
+		local duration=D.Beats[key] and D.Beats[key][2] or ({T=.8,Wave=1.5,Dodge=.46})[key]
+		if (D.Beats[key] or key=="Dodge") and not D.Animations[key] then
+			playCombat(c,key,color)
+		else
+			pose(c,key,duration,form)
+		end
 		if key=="T" or key=="Kick" then
 			burst(root,D.Colors[color],key=="T" and 100 or 44)
 			sound(root,"electronicpingshort.wav",key=="T" and .72 or 1.4)
@@ -81,7 +217,8 @@ Run.PreAnimation:Connect(function()
 	for joint,cf in pairs(restore) do if joint.Parent then joint.Transform=cf end end
 	table.clear(restore)
 end)
-Run.PreSimulation:Connect(function()
+Run.PreSimulation:Connect(function(dt)
+	mixCombat(dt)
 	for c,state in pairs(poses) do
 		local t=(os.clock()-state.start)/state.duration
 		if t>=1 or not c.Parent then poses[c]=nil
@@ -97,15 +234,7 @@ Run.PreSimulation:Connect(function()
 			local left=j.LeftUpperArm or j["Left Arm"]
 			local body=j.LowerTorso or j.Torso
 			local k=math.sin(math.pi*t^.8)
-			if key=="Dodge" then
-				add(body,A(-2*math.pi*t*t*(3-2*t),0,0))
-				add(j.RightUpperLeg or j["Right Leg"],A(1.4*k,0,0))
-				add(j.LeftUpperLeg or j["Left Leg"],A(1.4*k,0,0))
-			elseif key=="Kick" then
-				add(body,A(.42*k,-.48*k,0))
-				add(j.RightUpperLeg or j["Right Leg"],A(2.05*k,0,0))
-				add(left,A(0,0,-1.1*k))
-			elseif key=="Wave" then add(right,A(0,0,(2.6+.32*math.sin(19*t))*math.min(1,k*3)))
+			if key=="Wave" then add(right,A(0,0,(2.6+.32*math.sin(19*t))*math.min(1,k*3)))
 			elseif key=="T" then
 				local legR=j.RightUpperLeg or j["Right Leg"]
 				local legL=j.LeftUpperLeg or j["Left Leg"]
@@ -129,11 +258,6 @@ Run.PreSimulation:Connect(function()
 					add(legL,A(.23*k,0,-.46*k))
 					add(legR,A(-.23*k,0,.46*k))
 				end
-			else
-				local side=key=="Strike2" and -1 or 1
-				add(body,A(-.18*k,.65*k*side,0))
-				add(side==1 and right or left,A(1.65*k,0,-.42*side*k))
-				add(side==1 and left or right,A(.5*k,0,0))
 			end
 		end
 	end
@@ -206,7 +330,14 @@ Run:BindToRenderStep("ChronoFocus",Enum.RenderPriority.Camera.Value+1,function(d
 		mark.Adornee=selected
 		mark.Enabled=selected~=nil
 	end
-	h.AutoRotate=target==nil
+	if assist and (not assist.Parent or os.clock()>assistEnd or area~="Zone") then assist=nil end
+	if assist and not target then
+		local diff=(assist.Position-root.Position)*V(1,0,1)
+		if diff.Magnitude>.05 then
+			root.CFrame=root.CFrame:Lerp(CFrame.lookAt(root.Position,root.Position+diff),1-math.exp(-33*dt))
+		end
+	end
+	h.AutoRotate=target==nil and assist==nil
 	local cam=workspace.CurrentCamera
 	if target then
 		local diff=(target.Position-root.Position)*V(1,0,1)

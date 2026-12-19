@@ -18,6 +18,9 @@
         "EnemyStats": {
           "$path": "Shared/EnemyStats.module.lua"
         },
+        "FightMotion": {
+          "$path": "Shared/FightMotion.lua"
+        },
         "Henshin": {
           "$path": "Shared/Henshin.lua"
         },

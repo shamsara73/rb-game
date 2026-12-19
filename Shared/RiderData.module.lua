@@ -11,6 +11,8 @@ return {
 		Cyclone={"Belt",500,"◎","Hurricane  •  Speed"},
 		Deluge={"Belt",500,"≈","Flood  •  Defense"},
 	},
+	-- Seconds from commit to contact and next legal action. Both sides use these.
+	Beats={Strike1={.10,.38},Strike2={.13,.40},Strike3={.20,.64},Kick={.31,.82}},
 	Cooldowns={Strike=.38,Kick=10,Dodge=2,T=15},
 	KickPower=3,Combo={1,1.15,1.6},Animations={},
 }

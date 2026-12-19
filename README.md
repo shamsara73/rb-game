@@ -49,6 +49,10 @@ The starter grant applies once per saved profile. Older profiles keep progress a
 
 ## Fighting
 
+[Watch the 60 FPS combo study](previews/combo.mp4). This offline render samples FightMotion and the Voltus armor on a simplified R15 skeleton. It omits gameplay travel, camera tracking, trails and hit effects. Studio playback depends on rig scale, the active Animator, network timing and device frame rate.
+
+A moving guard blends into the jab, cross, rising hook and kick. RiderData.Beats holds contact and recovery in seconds for both Melee and FightMotion. The motion tests sample each curve at 30, 60 and 144 FPS. Test on R6 and R15 with target lock on and off in Studio before release.
+
 | Input | Move |
 | --- | --- |
 | T | Toggle armor, preserving HP percentage. 15 s cooldown |
@@ -64,7 +68,7 @@ Read the white flash on an enemy's visor. Evade just before contact. A strike av
 
 | Location | Objects |
 | --- | --- |
-| ReplicatedStorage/Shared | RiderData, Zones, EnemyStats, Armor, Henshin, StormIcons ModuleScripts |
+| ReplicatedStorage/Shared | RiderData, Zones, EnemyStats, Armor, Henshin, FightMotion, StormIcons ModuleScripts |
 | ReplicatedStorage | Chrono RemoteEvent created by Session |
 | ServerScriptService | GameManager, WaveManager, PvPHandler Scripts and Session, Profiles, World, Observatory, BattleArt, Melee, Belts, Impulse modules |
 | StarterPlayer/StarterPlayerScripts | CustomizationGUI, CombatInput, Transformation, Reactor and Motion LocalScripts |
@@ -78,11 +82,11 @@ GameManager owns lifecycle, area transitions, prompt proximity, inventory and in
 
 Keep the upper left for health, level, XP and coins. Reserve the right for objectives and timer, the bottom strip for action buttons and cooldowns. Cyan marks travel and fitting, gold marks purchases and rewards, red marks challenges. Use the central overlay for the live ViewportFrame and inventory. The map is a wall of world-space BillboardGuis and proximity prompts. Preserve the clear center during combat.
 
-The default avatar supplies idle and locomotion. Motion layers procedural joint poses over it. Replace these with owned R15 clips in RiderData.Animations using rbxassetid:// URIs for Strike1, Strike2, Strike3, Kick, Dodge, Wave and T. Match contact frames to Server/Melee.lua. Check bundled sound paths and glyphs in Studio and replace unavailable sounds with experience-authorized audio. The showroom uses a static joint layout with a rotating camera. Test accessories and avatar scaling before launch.
+The default avatar supplies idle and locomotion. Motion layers procedural joint poses over it. Replace these with owned R15 clips in RiderData.Animations using rbxassetid:// URIs for Strike1, Strike2, Strike3, Kick, Dodge, Wave and T. Match contact frames to RiderData.Beats. Check bundled sound paths and glyphs in Studio and replace unavailable sounds with experience-authorized audio. The showroom uses a static joint layout with a rotating camera. Test accessories and avatar scaling before launch.
 
 ## Verification and release gates
 
-Run `texlua tests/mission.lua`, `texlua tests/rules.lua`, `texlua tests/world.lua`, `texlua tests/armor.lua`, `texlua tests/interface.lua`, `texlua tests/henshin.lua` and `python3 build.py`. The tests use fake services. The builder verifies every embedded script against its source. Neither runs Roblox physics.
+Run `texlua tests/motion.lua`, `texlua tests/mission.lua`, `texlua tests/rules.lua`, `texlua tests/world.lua`, `texlua tests/armor.lua`, `texlua tests/interface.lua`, `texlua tests/henshin.lua` and `python3 build.py`. The tests use fake services. The builder verifies every embedded script against its source. Neither runs Roblox physics.
 
 Before public release, verify these in Studio and a private published server.
 
